@@ -23,6 +23,12 @@ local DEFAULTS = {
 }
 local MAX_OUTBOX = 200 -- WoW writes it only on /reload or logout: room for a PvP evening
 local CODE_PATTERN = "swf1%.[%w_%-]+" -- bot connection code, see companion/connection.py
+local CODE_MIN = 6 -- characters after "swf1." (v0.9.5): a code made up by hand must not be easy to guess
+
+-- A whole code: "swf1." then at least CODE_MIN letters, digits, - or _
+local function ValidCode(code)
+    return type(code) == "string" and code:match("^" .. CODE_PATTERN .. "$") ~= nil and #code - 5 >= CODE_MIN
+end
 
 -------------------------------------------------------------------------------
 -- Helpers
@@ -370,13 +376,14 @@ end
 local function UpdateChannel()
     -- db.guildName still set while not in a guild = leaving, see CheckGuildLeft
     local solo = not IsInGuild() and not db.guildName
-    local wanted = (solo and db.connection) and ("WOS" .. Hash(db.connection, 7)) or nil
+    -- the group is the code whatever its capitals (v0.9.5): « swf1.Potes » and « swf1.potes » meet
+    local wanted = (solo and db.connection) and ("WOS" .. Hash(db.connection:lower(), 7)) or nil
     if channelName and channelName ~= wanted then
         LeaveChannelByName(channelName)
         channelName = nil
     end
     if wanted and not channelName then
-        JoinChannelByName(wanted, Hash(db.connection, 13))
+        JoinChannelByName(wanted, Hash(db.connection:lower(), 13))
         if ChatFrame_RemoveChannel then ChatFrame_RemoveChannel(DEFAULT_CHAT_FRAME, wanted) end
         channelName = wanted
     end
@@ -2089,10 +2096,11 @@ local function Debug()
     end
 end
 
+-- Returns true when the code is saved (also used by the install guide, Tutorial.lua)
 local function SetConnection(code)
-    if not code:match("^" .. CODE_PATTERN .. "$") then
+    if not ValidCode(code) then
         Print(L("code_invalid"))
-        return
+        return false
     end
     if not IsInGuild() then
         -- no guild yet: personal code, replaced by the guild's one once the guild exists
@@ -2100,11 +2108,11 @@ local function SetConnection(code)
         UpdateChannel()
         QueueLevel(UnitLevel("player"))
         Print(L("code_saved_solo"))
-        return
+        return true
     end
     if not (CanEditGuildInfo and CanEditGuildInfo() and SetGuildInfoText) then
         Print(L("code_no_rights"))
-        return
+        return false
     end
     local info = GetGuildInfoText() or ""
     local newInfo
@@ -2115,7 +2123,7 @@ local function SetConnection(code)
     end
     if #newInfo > GUILD_INFO_MAX then
         Print(L("guild_info_too_long"))
-        return
+        return false
     end
     SetGuildInfoText(newInfo)
     if code ~= db.connection then
@@ -2123,6 +2131,7 @@ local function SetConnection(code)
         ResendProfessions()
     end
     Print(L("code_saved_guild"))
+    return true
 end
 
 SlashCmdList.WALLOFSHAMEFOREVER = function(raw)
@@ -2187,6 +2196,8 @@ SlashCmdList.WALLOFSHAMEFOREVER = function(raw)
         if not pos then Print(L("strip_usage")) end
     elseif msg == "test" then
         TestBanners()
+    elseif msg == "tuto" or msg == "tutorial" or msg == "guide" then
+        if ns.Tutorial then ns.Tutorial.Open() end
     elseif msg == "sync" then
         RequestRoster()
         Send("H|" .. MyVersion())
@@ -2225,6 +2236,28 @@ ns.Identity = Identity
 ns.Clean = Clean
 ns.AddToOutbox = AddToOutbox
 ns.GetDB = function() return db end
+-- For the install guide (Tutorial.lua)
+ns.ValidCode = ValidCode
+ns.SetConnection = SetConnection
+ns.TestBanners = TestBanners
+-- players with the addon heard from in the last 15 minutes (guildmates, or friends with the same code)
+ns.OnlinePeers = function()
+    local me, list = ShortName(playerName or ""), {}
+    for name, m in pairs(db.members) do
+        if m.hasAddon and name ~= me and m.lastSeen and time() - m.lastSeen < 900 and m.online ~= false then
+            list[#list + 1] = name
+        end
+    end
+    table.sort(list)
+    return list
+end
+-- asks the others to answer (at most every 30 seconds)
+local lastPing = 0
+ns.PingPeers = function()
+    if time() - lastPing < 30 then return end
+    lastPing = time()
+    Send("H|" .. MyVersion())
+end
 -- a current member of the guild (from the roster), by the name the game shows
 ns.IsGuildMember = function(name)
     local m = db and name and db.members[ShortName(name)]

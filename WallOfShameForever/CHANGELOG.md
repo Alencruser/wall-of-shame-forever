@@ -1,5 +1,15 @@
 # Wall of Shame Forever
 
+## v0.9.5 (2026-11-29)
+
+- Install guide: a small window in 5 steps at the first launch of the addon (« Later » brings it back at the next
+  login, `/wos tuto` opens it again). In a guild, nothing to set up; without a guild, one player makes up the
+  group's code and the others type the same one, with the rules checked as you type and the code shown to copy.
+  It lists the friends online with the code and shows test banners. Players who already had the addon don't get
+  it on their own.
+- Codes: at least 6 characters after `swf1.`, and capitals no longer matter (`swf1.Potes` and `swf1.potes` are
+  the same group). Groups without a guild meet again once everyone has this version.
+
 ## v0.9.4 (2026-11-28)
 
 - Guild bank: when the bank opens, the items log of every tab you can see is read too (after the money log),
