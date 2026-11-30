@@ -18,6 +18,13 @@ Compagnon sorti sans annonce : une ligne <!-- sans-annonce: Compagnon X.Y.Z --> 
 (le bot ne la lit pas comme une annonce, le workflow l'accepte à la place de l'entrée).
 -->
 
+## Addon v0.9.11
+
+- **Demandes en direct** : une nouvelle demande, « je m'en occupe », un don, sa confirmation ou une demande fermée s'affichent **tout de suite** chez les guildeux connectés, comme les morts. Plus besoin d'attendre un `/reload`
+- **Bouton « Actualiser »** dans l'onglet Demandes : il recharge l'interface pour relire la liste complète du bot
+- **Records de crit retirés** : le jeu cache aux addons le montant de chaque coup, impossible de connaître le plus gros crit
+- Addon : mettez-le à jour depuis CurseForge. Le direct ne marche qu'entre joueurs qui ont tous la v0.9.11
+
 <!-- sans-annonce: Compagnon 0.8.6 -->
 <!-- sans-annonce: Compagnon 0.8.5 -->
 <!-- sans-annonce: Compagnon 0.8.4 -->
