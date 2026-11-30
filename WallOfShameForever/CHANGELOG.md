@@ -1,5 +1,10 @@
 # Wall of Shame Forever
 
+## v0.9.6 (2026-11-30)
+
+- Armory: no more Lua error on a level-up in combat (« secret number value », the game hides the stats from addons
+  during a fight). The gear and stats are now read once the fight is over, and a hidden stat is left out.
+
 ## v0.9.5 (2026-11-29)
 
 - Install guide: a small window in 5 steps at the first launch of the addon (« Later » brings it back at the next

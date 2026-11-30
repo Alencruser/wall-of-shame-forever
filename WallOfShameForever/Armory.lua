@@ -27,8 +27,14 @@ local function Call(fn, ...)
     return select(2, unpack(results))
 end
 
--- A number for the payload: whole numbers as they are, others with 2 decimals at most
+-- A value the game hides from addons (in combat, since Midnight): never converted nor compared
+local function Secret(v)
+    return issecretvalue ~= nil and issecretvalue(v) == true
+end
+
+-- A number for the payload: whole numbers as they are, others with 2 decimals at most; a hidden value is left out
 local function Num(v)
+    if Secret(v) then return nil end
     v = tonumber(v)
     if not v then return nil end
     if v == math.floor(v) then return tostring(v) end
@@ -135,7 +141,7 @@ function Armory.ReadStats()
     local list = {}
     for _, entry in ipairs(STATS) do
         local ok, value = pcall(entry[2])
-        local text = ok and Num(value)
+        local text = ok and select(2, pcall(Num, value))
         if text then list[#list + 1] = entry[1] .. "=" .. text end
     end
     return table.concat(list, ";")
@@ -278,6 +284,11 @@ end
 -- Reads and queues if something changed since the last reading queued. Returns true if queued.
 function Armory.Queue()
     if not (db and db.discord and db.connection) then return false end
+    -- in combat the game hides the stats (a level-up on a kill): read again when the fight is over
+    if InCombatLockdown and InCombatLockdown() then
+        Armory.afterCombat = true
+        return false
+    end
     local name, realm = ns.Identity()
     local key = name .. "-" .. realm
     db.gearSent = type(db.gearSent) == "table" and db.gearSent or {}
@@ -352,11 +363,16 @@ end
 
 local events = CreateFrame("Frame")
 for _, event in ipairs({ "PLAYER_LOGIN", "PLAYER_EQUIPMENT_CHANGED", "CHARACTER_POINTS_CHANGED", "PLAYER_TALENT_UPDATE",
-    "PLAYER_LEVEL_UP", "PLAYER_LOGOUT" }) do
+    "PLAYER_LEVEL_UP", "PLAYER_LOGOUT", "PLAYER_REGEN_ENABLED" }) do
     pcall(events.RegisterEvent, events, event)
 end
 events:SetScript("OnEvent", function(_, event)
-    if event == "PLAYER_LOGIN" then
+    if event == "PLAYER_REGEN_ENABLED" then
+        if Armory.afterCombat then
+            Armory.afterCombat = nil
+            Armory.Schedule(2)
+        end
+    elseif event == "PLAYER_LOGIN" then
         db = ns.GetDB and ns.GetDB()
         if db and db.shareGear == nil then db.shareGear = true end
         Armory.Schedule(8) -- the client gives item levels and talents a moment after login

@@ -190,5 +190,35 @@ class ParseTest(unittest.TestCase):
         self.assertIsNone(events.parse_payload(payload, "savedvariables"))
 
 
+class ArmoryCombatTest(ArmoryTest.__base__):
+    """In combat the game hides the stats (secret values, a level-up on a kill): no error, read after the fight."""
+
+    setUp = ArmoryTest.setUp
+    readings = ArmoryTest.readings
+
+    def test_level_up_in_combat_waits_for_the_end_of_the_fight(self):
+        self.a.lua.execute("STATE.combat = true; function InCombatLockdown() return STATE.combat end")
+        self.a.g.RunTimers()
+        self.assertEqual(self.readings(), [])
+        self.state.combat = False
+        self.a.g.Fire("PLAYER_REGEN_ENABLED")
+        self.a.g.RunTimers()
+        self.assertEqual(len(self.readings()), 1)
+
+    def test_secret_stats_left_out_without_error(self):
+        # a secret value: any conversion or comparison raises, like the real client
+        self.a.lua.execute(r"""
+            local secret = setmetatable({}, { __eq = function() error("secret") end, __lt = function() error("secret") end })
+            function issecretvalue(v) return v == nil and false or rawequal(v, secret) end
+            local real = UnitHealthMax
+            function UnitHealthMax() return secret end
+            STATE.realTonumber = tonumber
+            tonumber = function(v, ...) if rawequal(v, secret) then error("secret") end return STATE.realTonumber(v, ...) end
+        """)
+        stats = self.a.ns.Armory.ReadStats()
+        self.assertNotIn("hp=", stats)
+        self.assertIn("str=168", stats)
+
+
 if __name__ == "__main__":
     unittest.main()
