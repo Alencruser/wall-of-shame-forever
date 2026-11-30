@@ -31,8 +31,11 @@ local function Call(fn, ...)
     return select(2, unpack(results))
 end
 
+-- Without colours and links, and without the chat timestamp the tab writes at the start of each line
+-- (« 11:16 votre Coup touche… », also « [11:16:02] » or « 11:16 PM »)
 local function PlainText(text)
-    return (text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|H.-|h%[?(.-)%]?|h", "%1"))
+    text = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|H.-|h%[?(.-)%]?|h", "%1")
+    return (text:gsub("^%s*%[?%d%d?:%d%d[:%d]*%s*[AaPp]?%.?[Mm]?%.?%]?%s+", ""))
 end
 
 local function Word(v)

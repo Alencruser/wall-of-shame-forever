@@ -65,6 +65,10 @@ class CritsTest(unittest.TestCase):
                                     "(Critique)|r"), ("d", 102, "Coup", "Loup galeux"))
         self.assertEqual(self.parse("votre Horion de terre touche Kobold 250 (Nature). (Critique)"),
                          ("d", 250, "Horion de terre", "Kobold"))
+        # the tab writes the chat timestamp at the start of its lines (seen in game, v0.9.7 fix)
+        for stamp in ("11:16 ", "[11:16:02] ", "11:16 PM ", "|cff888888[11:16]|r "):
+            self.assertEqual(self.parse(stamp + "votre Coup touche Loup galeux 102 (Physique). (Critique)"),
+                             ("d", 102, "Coup", "Loup galeux"))
         self.assertEqual(self.parse("votre Coup de tonnerre touche Loup 80 (Physique). (Critique)"),
                          ("d", 80, "Coup de tonnerre", "Loup"))  # longest name first, not the white hit
         self.assertEqual(self.parse("votre Vague de soins soigne Lwi Zi 512. (Critique)"),

@@ -1,5 +1,10 @@
 # Wall of Shame Forever
 
+## v0.9.8 (2026-11-30)
+
+- Crit records: the Combat Log tab writes the chat time at the start of its lines (« 11:16 votre Coup… »), so no
+  crit was found. The time is now skipped.
+
 ## v0.9.7 (2026-11-30)
 
 - Crit records: once a fight is over, the addon reads the game's Combat Log tab (in the client's own language)
