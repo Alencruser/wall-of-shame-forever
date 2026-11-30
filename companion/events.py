@@ -25,6 +25,9 @@ FIELDS = {
                       "lines"]),
     # guild bank item tabs' logs (addon 0.9.4), read after the money log, with Auctionator's prices
     "I": ("bankitems", ["id", "name", "realm", "guild", "level", "class", "time", "battletag", "lines"]),
+    # new personal record of the biggest crit (Crits.lua, addon 0.9.7): kind d damage or h heal
+    "C": ("crit", ["id", "name", "realm", "guild", "level", "class", "time", "battletag", "kind", "amount", "spell",
+                   "target", "zone"]),
     # time spent following a guildmate (see Follow.lua): a strip every 5 minutes and at the end, the
     # end in the outbox too; the bot keeps the highest seconds per follower and start
     "F": ("follow", ["id", "name", "realm", "guild", "level", "class", "time", "battletag", "target", "start",
@@ -42,7 +45,8 @@ FIELDS = {
     "G": ("armory", ["id", "name", "realm", "guild", "level", "class", "time", "battletag", "race", "gear", "stats",
                      "talents"]),
 }
-NUMBERS = ("level", "killerLevel", "victimLevel", "time", "money", "start", "seconds", "item", "qty")
+NUMBERS = ("level", "killerLevel", "victimLevel", "time", "money", "start", "seconds", "item", "qty",
+           "amount")
 # give (addon 0.8.3): qty given, reward = mode (mail or hand), note = the gift's id; got / notgot: the asker
 # confirms a gift (note = its id)
 REQUEST_ACTIONS = ("new", "take", "drop", "close", "give", "got", "notgot")
@@ -213,6 +217,9 @@ def parse_payload(payload, source):
     elif kind == "banklog":
         ev["lines"] = parse_bank_lines(ev["lines"])
         if not ev["lines"]:
+            return None
+    elif kind == "crit":
+        if ev["kind"] not in ("d", "h") or not ev["amount"] or not 0 < ev["amount"] <= 10_000_000 or not ev["spell"]:
             return None
     elif kind == "bankitems":
         ev["lines"] = parse_bank_items(ev["lines"])

@@ -181,6 +181,22 @@ only (moves left out), with Auctionator's price when the player has it:
 - the bot keeps a line once (same type, item, count, character, date within 3 hours) and, per item, the
   price of the most recent sighting; the guild score counts a deposit (+) or a withdrawal (−) for 70 % of it
 
+Crit record event (addon 0.9.7, companion 0.8.6), from SavedVariables only: the character beat its own
+biggest critical hit (`kind` `d`) or critical heal (`h`). The addon reads the game's Combat Log chat tab once
+each fight is over (the combat log is closed to addons on WoW Forever) and only counts the player's white hits
+and the spells of its spellbook, direct hits and heals (the amount shown, overheal included). One event per
+record, `id` = character + kind + amount:
+
+```json
+{ "type": "crit", "id": "Chamy Chan-Forever:C:d:250", "name": "Chamy Chan", "realm": "Forever",
+  "guild": "Bagarre", "level": 49, "class": "SHAMAN", "time": 1795999000, "battletag": "Pierre#1234",
+  "kind": "d", "amount": 250, "spell": "Horion de terre", "target": "Kobold", "zone": "Elwynn",
+  "test": false, "source": "savedvariables" }
+```
+
+- the bot keeps the 5 best of each kind per character (the site's Armurerie shows the best); a site admin can
+  delete one, never edit it, and the next one takes its place
+
 Follow event, on the strip and in SavedVariables, never with a screenshot: the time the player has
 spent auto-following (`/follow`) a member of their guild. A strip every 5 minutes during the follow
 and one at the end; the end is also queued in SavedVariables (only the latest update of a session

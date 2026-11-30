@@ -1,5 +1,13 @@
 # Wall of Shame Forever
 
+## v0.9.7 (2026-11-30)
+
+- Crit records: once a fight is over, the addon reads the game's Combat Log tab (in the client's own language)
+  and keeps the character's biggest critical hit and biggest critical heal. Only your white hits and the spells
+  of your spellbook count (no item, bomb, trinket or weapon proc, no damage over time). A new record shows a
+  banner to the guildmates (and to you, with « Own banners ») and goes to the site's Armurerie with companion
+  0.8.6.
+
 ## v0.9.6 (2026-11-30)
 
 - Armory: no more Lua error on a level-up in combat (« secret number value », the game hides the stats from addons
