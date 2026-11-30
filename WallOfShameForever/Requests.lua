@@ -9,6 +9,8 @@
 --   confirms a gift, note = its id). A gift not confirmed within 14 days counts as received (bot).
 -- The open requests come back from the bot in the companion's file (WallOfShameForever_Orders.hub.requests),
 -- read at login or /reload; until then the actions done here show at once (db.requestsLocal).
+-- Two views (v0.9.7): « Guild », the others' requests (I give); « My requests », the form and my own requests
+-- (confirm a gift, close). The tab opens on « My requests » when a gift waits for my confirmation.
 -- Loaded after Orders.lua (ns.QueueStrip) and Hub.lua.
 
 local ADDON_NAME, ns = ...
@@ -319,8 +321,37 @@ local function ItemInfo(id)
     return name, icon, c and c.hex or "|cffffffff"
 end
 
+-- The open requests of a view: "guild" (the others') or "mine"
+function Requests.ListOf(view)
+    local out = {}
+    for _, r in ipairs(Requests.List()) do
+        if (view == "mine") == (r.mine == true) then out[#out + 1] = r end
+    end
+    return out
+end
+
+-- the selected view is red, the other gold, like the « Commandes » tab
+local function SetViewButton(b, active)
+    b:SetVariant(active and "red" or "gold")
+end
+
 local function Refresh()
     if not (panel and panel:IsShown()) then return end
+    local view = panel.view or "guild"
+    local mineList, guildList = Requests.ListOf("mine"), Requests.ListOf("guild")
+    local confirm = #Requests.ToConfirm()
+    panel.tabGuild:SetLabel(L("req_tab_guild", #guildList))
+    panel.tabMine:SetLabel(confirm > 0 and L("req_tab_mine_confirm", #mineList, confirm) or L("req_tab_mine", #mineList))
+    SetViewButton(panel.tabGuild, view == "guild")
+    SetViewButton(panel.tabMine, view == "mine")
+    panel.form:SetShown(view == "mine")
+    panel.listFrame:ClearAllPoints()
+    if view == "mine" then
+        panel.listFrame:SetPoint("TOPLEFT", panel.form, "BOTTOMLEFT", 0, -12)
+    else
+        panel.listFrame:SetPoint("TOPLEFT", panel.tabGuild, "BOTTOMLEFT", 0, -10)
+    end
+    panel.listFrame:SetPoint("BOTTOMRIGHT", 0, 0)
     local f = panel.form
     f.cap:SetText(L("req_new"))
     f.hint:SetText(formItem and "" or L("req_drop_hint"))
@@ -338,8 +369,8 @@ local function Refresh()
     f.publish:SetLabel(L("req_publish"))
     if formItem then f.publish:Enable() else f.publish:Disable() end
 
-    local list = Requests.List()
-    panel.listCap:SetText(L("req_open", #list))
+    local list = view == "mine" and mineList or guildList
+    panel.listCap:SetText(L(view == "mine" and "req_open_mine" or "req_open_guild", #list))
     for _, r in ipairs(panel.rows) do r:Hide() end
     for i, req in ipairs(list) do
         local r = panel.rows[i] or panel.NewRow()
@@ -379,7 +410,8 @@ local function Refresh()
         r:SetPoint("RIGHT", panel.scroll.child, "RIGHT", -10, 0)
         r:Show()
     end
-    panel.empty:SetText(#list == 0 and L(BotList() and "req_empty" or "req_no_data") or "")
+    local empty = view == "mine" and "req_empty_mine" or "req_empty_guild"
+    panel.empty:SetText(#list == 0 and L(BotList() and empty or "req_no_data") or "")
     panel.scroll:SetContentHeight(#list * ROW_H)
 end
 Requests.Refresh = Refresh
@@ -387,9 +419,16 @@ Requests.Refresh = Refresh
 local function SetItem(item)
     if not panel then return end
     formItem = item
+    if item then panel.view = "mine" end -- the form is there
     Refresh()
 end
 Requests.SetItem = SetItem
+
+function Requests.SetView(view)
+    if not panel then return end
+    panel.view = view == "mine" and "mine" or "guild"
+    Refresh()
+end
 
 local function Edit(parent, width, maxLetters, numeric)
     local e = CreateFrame("EditBox", nil, parent, "InputBoxTemplate")
@@ -406,11 +445,17 @@ local function Build(parent)
     panel = CreateFrame("Frame", "WallOfShameForeverRequests", parent)
     panel:SetAllPoints()
 
-    -- new request: the item slot, quantity, reward, note, publish
+    -- the two views: the guild's requests / mine
+    panel.tabGuild = UI.Button(panel, { width = 190, height = 22, size = 12, onClick = function() Requests.SetView("guild") end })
+    panel.tabGuild:SetPoint("TOPLEFT", 0, -4)
+    panel.tabMine = UI.Button(panel, { width = 230, height = 22, size = 12, onClick = function() Requests.SetView("mine") end })
+    panel.tabMine:SetPoint("LEFT", panel.tabGuild, "RIGHT", 6, 0)
+
+    -- new request (« My requests » only): the item slot, quantity, reward, note, publish
     local f = CreateFrame("Frame", nil, panel)
     panel.form = f
-    f:SetPoint("TOPLEFT", 0, 0)
-    f:SetPoint("TOPRIGHT", 0, 0)
+    f:SetPoint("TOPLEFT", panel.tabGuild, "BOTTOMLEFT", 0, -10)
+    f:SetPoint("RIGHT", 0, 0)
     f:SetHeight(118)
     UI.Panel(f)
     f.cap = UI.Caption(f, 15)
@@ -495,6 +540,7 @@ local function Build(parent)
 
     -- the open requests
     local list = CreateFrame("Frame", nil, panel)
+    panel.listFrame = list
     list:SetPoint("TOPLEFT", f, "BOTTOMLEFT", 0, -12)
     list:SetPoint("BOTTOMRIGHT", 0, 0)
     UI.Panel(list)
@@ -565,7 +611,11 @@ local function Build(parent)
         return r
     end
 
-    panel:SetScript("OnShow", Refresh)
+    -- opens on « My requests » when a gift waits for my confirmation, else on the guild's
+    panel:SetScript("OnShow", function()
+        panel.view = (#Requests.ToConfirm() > 0 or formItem) and "mine" or "guild"
+        Refresh()
+    end)
     panel:Hide()
     return panel
 end

@@ -816,6 +816,27 @@ for k, v in pairs({
     tuto_done_commands = "/wos ouvre la fenêtre de l'addon, /wos tuto rouvre ce guide, /wos help liste les commandes.",
 }) do ns.LOCALES.fr[k] = v end
 
+-- « Demandes » tab: the guild's requests / mine (Requests.lua, v0.9.7)
+for k, v in pairs({
+    req_tab_guild = "Guild (%d)",
+    req_tab_mine = "My requests (%d)",
+    req_tab_mine_confirm = "My requests (%d) \194\183 %d to confirm",
+    req_open_guild = "The guild's open requests (%d)",
+    req_open_mine = "My open requests (%d)",
+    req_empty_guild = "Nobody in the guild is asking for anything right now.",
+    req_empty_mine = "You have no open request. Drop an item in the slot above to ask the guild for it.",
+}) do ns.LOCALES.en[k] = v end
+
+for k, v in pairs({
+    req_tab_guild = "Guilde (%d)",
+    req_tab_mine = "Mes demandes (%d)",
+    req_tab_mine_confirm = "Mes demandes (%d) \194\183 %d à confirmer",
+    req_open_guild = "Demandes ouvertes de la guilde (%d)",
+    req_open_mine = "Mes demandes ouvertes (%d)",
+    req_empty_guild = "Personne dans la guilde ne demande rien pour l'instant.",
+    req_empty_mine = "Tu n'as aucune demande ouverte. Glisse un objet dans la case ci-dessus pour le demander à la guilde.",
+}) do ns.LOCALES.fr[k] = v end
+
 -- Crit records (Crits.lua, v0.9.7)
 for k, v in pairs({
     banner_crit = "Crit record: %s!",

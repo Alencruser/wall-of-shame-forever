@@ -788,18 +788,27 @@ class RequestsTest(unittest.TestCase):
         a.ns.Hub.Show("requests")
         panel = a.g.WallOfShameForeverRequests
         self.assertTrue(panel.IsShown(panel))
-        self.assertEqual(panel.listCap._text, "Demandes ouvertes (2)")
+        # v0.9.7: opens on the guild's requests (nothing to confirm), without the form
+        self.assertEqual(panel.listCap._text, "Demandes ouvertes de la guilde (1)")
+        self.assertFalse(panel.form.IsShown(panel.form))
+        self.assertEqual(panel.tabMine.label._text, "Mes demandes (1)")
         rows = [r for r in a.lua_list(panel.rows) if r.IsShown(r)]
+        self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0].button.label._text, "Je donne\u2026")
-        self.assertEqual(rows[1].button.label._text, "Fermer")
         self.assertIn("récompense : 2 po", rows[0].line._text)
+        # « Mes demandes »: the form and my own request
+        panel.tabMine.GetScript(panel.tabMine, "OnClick")(panel.tabMine)
+        self.assertTrue(panel.form.IsShown(panel.form))
+        self.assertEqual(panel.listCap._text, "Mes demandes ouvertes (1)")
+        rows = [r for r in a.lua_list(panel.rows) if r.IsShown(r)]
+        self.assertEqual([r.button.label._text for r in rows], ["Fermer"])
         # publish from the form
         a.ns.Requests.SetItem(4306)
         panel.form.qty.SetText(panel.form.qty, "3")
         panel.form.publish.GetScript(panel.form.publish, "OnClick")(panel.form.publish)
         ev = self.parse(a.strips[-1])
         self.assertEqual((ev["action"], ev["item"], ev["qty"]), ("new", 4306, 3))
-        self.assertEqual(panel.listCap._text, "Demandes ouvertes (3)")
+        self.assertEqual(panel.listCap._text, "Mes demandes ouvertes (2)")
 
     GIFTED = [{"id": "abc123", "item": 1468, "qty": 100, "by": "Lwi Zi", "byClass": "MAGE", "at": 1763000000,
                "takers": "", "mine": False, "taking": False, "received": 20, "waiting": 30, "waitMail": 20,
@@ -850,11 +859,18 @@ class RequestsTest(unittest.TestCase):
         a.ns.Hub.Show("requests")
         panel = a.g.WallOfShameForeverRequests
         self.assertEqual(len(a.lua_list(a.ns.Requests.ToConfirm())), 1)
+        # a gift to confirm: opens on « Mes demandes »
+        self.assertEqual(panel.tabMine.label._text, "Mes demandes (1) \u00b7 1 à confirmer")
         rows = [r for r in a.lua_list(panel.rows) if r.IsShown(r)]
-        by_id = {r.req.id: r for r in rows}
-        self.assertEqual(by_id["def456"].button.label._text, "À confirmer (1)")
-        self.assertTrue(by_id["def456"].close.IsShown(by_id["def456"].close))
-        # « Je donne… »: the window, a mode, the gift
+        mine = {r.req.id: r for r in rows}
+        self.assertEqual(sorted(mine), ["def456"])
+        self.assertEqual(mine["def456"].button.label._text, "À confirmer (1)")
+        self.assertTrue(mine["def456"].close.IsShown(mine["def456"].close))
+        confirm_button = mine["def456"].button
+        # « Je donne… » in the guild's view: the window, a mode, the gift
+        a.ns.Requests.SetView("guild")
+        by_id = {r.req.id: r for r in a.lua_list(panel.rows) if r.IsShown(r)}
+        self.assertEqual(sorted(by_id), ["abc123"])
         b = by_id["abc123"].button
         b.GetScript(b, "OnClick")(b)
         w = a.ns.Requests.GiveWindow()
@@ -868,7 +884,8 @@ class RequestsTest(unittest.TestCase):
         ev = events.parse_payload(a.lua_list(a.db.outbox)[-1], "realtime")
         self.assertEqual((ev["action"], ev["qty"], ev["reward"]), ("give", 12, "mail"))
         # « À confirmer »: the window, Pas reçu
-        b = by_id["def456"].button
+        a.ns.Requests.SetView("mine")
+        b = {r.req.id: r for r in a.lua_list(panel.rows) if r.IsShown(r)}["def456"].button
         b.GetScript(b, "OnClick")(b)
         cw = a.ns.Requests.ConfirmWindow()
         self.assertTrue(cw.IsShown(cw))
@@ -890,6 +907,7 @@ class RequestsTest(unittest.TestCase):
         a = self.addon(bot=[])
         a.ns.Hub.Show("requests")
         panel = a.g.WallOfShameForeverRequests
+        a.ns.Requests.SetView("mine")
         a.lua.execute('cursor = 9630 function GetCursorInfo() if cursor then return "item", cursor, "[Bottes]" end end '
                       'function ClearCursor() cursor = nil end')
         slot = panel.form.slot

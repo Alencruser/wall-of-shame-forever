@@ -7,6 +7,8 @@
   of your spellbook count (no item, bomb, trinket or weapon proc, no damage over time). A new record shows a
   banner to the guildmates (and to you, with « Own banners ») and goes to the site's Armurerie with companion
   0.8.6.
+- Requests tab: two views. « Guild » lists the others' requests (give), « My requests » holds the form and your
+  own requests (confirm a gift, close). The tab opens on « My requests » when a gift waits for your confirmation.
 
 ## v0.9.6 (2026-11-30)
 
