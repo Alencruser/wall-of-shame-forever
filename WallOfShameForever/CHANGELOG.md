@@ -1,5 +1,11 @@
 # Wall of Shame Forever
 
+## v0.9.9 (2026-11-30)
+
+- Crit records: the Combat Log tab is no longer asked to fill itself again after a fight (that emptied it for a
+  while, so the crit was not there yet when read); it is read 1 and 5 seconds after the fight.
+- `/wos crit`: shows the last crit lines of the Combat Log tab and why each one counts or not.
+
 ## v0.9.8 (2026-11-30)
 
 - Crit records: the Combat Log tab writes the chat time at the start of its lines (« 11:16 votre Coup… »), so no

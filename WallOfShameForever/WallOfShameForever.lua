@@ -2157,6 +2157,8 @@ SlashCmdList.WALLOFSHAMEFOREVER = function(raw)
         SetConnection(code)
     elseif msg == "" then
         ToggleWindow()
+    elseif msg == "crit" or msg == "crits" then
+        if ns.Crits then ns.Crits.Debug() end -- why each crit line of the Combat Log tab counts or not
     elseif msg == "log" then
         Print(L("recent_events"))
         for i = 1, math.min(20, #db.log) do

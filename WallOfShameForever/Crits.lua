@@ -15,7 +15,7 @@ local Crits = {}
 ns.Crits = Crits
 
 local SCAN_LINES = 300 -- the latest lines of the tab, enough for one fight
-local REFILL = 1        -- seconds for the game to fill the tab again (C_CombatLog.RefilterEntries)
+local READ_DELAY, READ_AGAIN = 1, 5 -- seconds after the fight
 local MAX_AMOUNT = 10000000
 
 local db
@@ -114,14 +114,14 @@ function Crits.ParseLine(text, names)
     local w = Words()
     if type(text) ~= "string" or Secret(text) or not w.crit then return nil end
     text = PlainText(text)
-    if not text:find(w.crit, 1, true) then return nil end
+    if not text:find(w.crit, 1, true) then return nil, "no crit" end
     local rest = Leading(text, w.your)
-    if not rest then return nil end
+    if not rest then return nil, "not yours" end
     local spell
     for _, name in ipairs(names) do
         if StartsWith(rest, name) then spell = name break end
     end
-    if not spell then return nil end -- an item, a proc, a pet…: not in the spellbook
+    if not spell then return nil, "not in the spellbook" end -- an item, a proc, a pet…
     rest = rest:sub(#spell + 2)
     local target
     local afterYou = Leading(rest, w.you) -- « your Healing Wave heals you 300 » in some languages
@@ -132,10 +132,10 @@ function Crits.ParseLine(text, names)
         afterAction = Leading(rest, w.heal)
         if afterAction then kind = "h" end
     end
-    if not kind then return nil end -- damage over time, a miss, another action
+    if not kind then return nil, "not a direct hit nor a heal" end -- damage over time, a miss…
     local who, amount = afterAction:match("^(.-)%s*(%d+)")
     amount = tonumber(amount)
-    if not amount or amount <= 0 or amount > MAX_AMOUNT then return nil end
+    if not amount or amount <= 0 or amount > MAX_AMOUNT then return nil, "no amount" end
     if not target then target = who ~= "" and who or nil end
     if target and w.you[target:lower()] then target = UnitName and UnitName("player") end
     return kind, amount, spell, target
@@ -191,18 +191,43 @@ function Crits.Check()
     end
 end
 
--- After a fight: ask the game to fill the tab again, then read it
+-- After a fight: the tab fills itself (seen in game, v0.9.9; asking the game to fill it again emptied it for a
+-- while, so the crit was not there yet), read a moment later, and again a few seconds after for late lines
 local pending
 function Crits.AfterFight()
     if pending then return end
     pending = true
-    local refilter = type(C_CombatLog) == "table" and C_CombatLog.RefilterEntries
-    if refilter then pcall(refilter) end
-    C_Timer.After(REFILL, function()
-        pending = nil
-        if InCombatLockdown and InCombatLockdown() then return end -- another fight: read after it
-        Crits.Check()
-    end)
+    for _, delay in ipairs({ READ_DELAY, READ_AGAIN }) do
+        C_Timer.After(delay, function()
+            if delay == READ_AGAIN then pending = nil end
+            if InCombatLockdown and InCombatLockdown() then return end -- another fight: read after it
+            Crits.Check()
+        end)
+    end
+end
+
+-- /wos crit: the spellbook and why each crit line of the tab counts or not
+function Crits.Debug()
+    local w = Words()
+    local names = Crits.SpellNames()
+    ns.Print(("crit: %d spell names, crit word %s, your %s"):format(#names, tostring(w.crit),
+        tostring(UNIT_YOU_SOURCE_POSSESSIVE)))
+    local f = COMBATLOG or ChatFrame2
+    local ok, n = pcall(f.GetNumMessages, f)
+    if not ok or type(n) ~= "number" then return ns.Print("crit: no Combat Log tab") end
+    local shown = 0
+    for i = n, math.max(1, n - SCAN_LINES + 1), -1 do
+        local okM, text = pcall(f.GetMessageInfo, f, i)
+        if okM and type(text) == "string" and not Secret(text) and w.crit and text:find(w.crit, 1, true) then
+            local okP, kind, amount, spell = pcall(Crits.ParseLine, text, names)
+            local result = not okP and ("error " .. tostring(kind))
+                or kind and ("OK " .. kind .. " " .. amount .. " " .. spell) or tostring(amount)
+            DEFAULT_CHAT_FRAME:AddMessage("  " .. PlainText(text):sub(1, 90) .. "  |cffffd36b-> " .. result .. "|r")
+            shown = shown + 1
+            if shown >= 6 then break end
+        end
+    end
+    if shown == 0 then ns.Print(("crit: no crit line in the last %d lines (%d in the tab)"):format(SCAN_LINES, n)) end
 end
 
 local events = CreateFrame("Frame")

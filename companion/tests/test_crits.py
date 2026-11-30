@@ -54,7 +54,7 @@ class CritsTest(unittest.TestCase):
     def parse(self, line):
         crits = self.a.ns.Crits
         result = crits.ParseLine(line, crits.SpellNames())
-        return () if result is None else tuple(result)
+        return () if result is None or result[0] is None else tuple(result)
 
     def records(self):
         return [p for p in self.a.lua_list(self.a.db.outbox) if p.split("|")[1] == "C"]
@@ -75,6 +75,18 @@ class CritsTest(unittest.TestCase):
                          ("h", 512, "Vague de soins", "Lwi Zi"))
         self.assertEqual(self.parse("votre Vague de soins vous soigne 300. (Critique)"),
                          ("h", 300, "Vague de soins", "Chamy Chan"))
+
+    def test_windfury_and_debug(self):
+        # real line (shaman, WoW Forever): counted when the spellbook has it, the reason told by /wos crit if not
+        line = "12:30 votre Arme Furie-des-vents touche Flagellant Pétale-de-sang 429 (Physique). (Critique)"
+        self.assertEqual(self.parse(line), ())
+        self.assertEqual(tuple(self.a.ns.Crits.ParseLine(line, self.a.ns.Crits.SpellNames()))[1], "not in the spellbook")
+        self.state.log[len(self.state.log) + 1] = line
+        self.a.g.SlashCmdList.WALLOFSHAMEFOREVER("crit")
+        chat = " / ".join(str(m) for m in self.a.lua_list(self.state.chat))
+        self.assertIn("not in the spellbook", chat)
+        self.a.lua.execute('table.insert(STATE.spells, "Arme Furie-des-vents")')
+        self.assertEqual(self.parse(line), ("d", 429, "Arme Furie-des-vents", "Flagellant Pétale-de-sang"))
 
     def test_lines_not_counted(self):
         self.assertEqual(self.parse("votre Horion de terre touche Kobold 120 (Nature)."), ())  # no crit
