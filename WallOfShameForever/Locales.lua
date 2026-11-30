@@ -825,6 +825,8 @@ for k, v in pairs({
     req_open_mine = "My open requests (%d)",
     req_empty_guild = "Nobody in the guild is asking for anything right now.",
     req_empty_mine = "You have no open request. Drop an item in the slot above to ask the guild for it.",
+    req_reload = "Refresh",
+    req_reload_tip = "Reloads the interface (a few seconds) to read the bot's list again, brought by the companion. What the guildmates online do already shows live.",
 }) do ns.LOCALES.en[k] = v end
 
 for k, v in pairs({
@@ -835,4 +837,6 @@ for k, v in pairs({
     req_open_mine = "Mes demandes ouvertes (%d)",
     req_empty_guild = "Personne dans la guilde ne demande rien pour l'instant.",
     req_empty_mine = "Tu n'as aucune demande ouverte. Glisse un objet dans la case ci-dessus pour le demander à la guilde.",
+    req_reload = "Actualiser",
+    req_reload_tip = "Recharge l'interface (quelques secondes) pour relire la liste du bot, apportée par le compagnon. Ce que font les guildeux en ligne s'affiche déjà en direct.",
 }) do ns.LOCALES.fr[k] = v end

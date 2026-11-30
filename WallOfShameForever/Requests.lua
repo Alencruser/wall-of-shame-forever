@@ -9,6 +9,10 @@
 --   confirms a gift, note = its id). A gift not confirmed within 14 days counts as received (bot).
 -- The open requests come back from the bot in the companion's file (WallOfShameForever_Orders.hub.requests),
 -- read at login or /reload; until then the actions done here show at once (db.requestsLocal).
+-- Live (v0.9.11): every action also goes to the guildmates online through the addon's guild message « Q »
+-- (like deaths): Q|action|request|item|qty|reward|note. They show it at once on top of the bot's list
+-- (db.requestsLive); the bot's list stays the truth: what it already shows, or what the companion's file
+-- written after it says, wins. The « Actualiser » button reloads the interface to read that file again.
 -- Two views (v0.9.7): « Guild », the others' requests (I give); « My requests », the form and my own requests
 -- (confirm a gift, close). The tab opens on « My requests » when a gift waits for my confirmation.
 -- Loaded after Orders.lua (ns.QueueStrip) and Hub.lua.
@@ -20,6 +24,8 @@ ns.Requests = Requests
 
 local NOTE_MAX, REWARD_MAX = 60, 20
 local LOCAL_DAYS = 7          -- a local action not seen in the bot's list is dropped after that
+local LIVE_MARGIN = 120       -- s: a live action is dropped when the companion's file is newer than it by that much
+local LIVE_MAX = 250          -- bytes of a live message (the game's limit is 255)
 local ROW_H = 52
 local UNKNOWN_ICON = "Interface\\Icons\\INV_Misc_QuestionMark"
 
@@ -46,6 +52,12 @@ local function Short(text, n)
     return table.concat(out)
 end
 Requests.Short = Short
+
+-- the note cut (whole characters) so that it fits in room bytes
+local function Fit(text, room)
+    while #text > room and #text > 0 do text = Short(text, select(2, text:gsub("[^\128-\191]", "")) - 1) end
+    return room > 0 and text or ""
+end
 
 local function NewId()
     return string.format("%x%03d", time(), math.random(0, 999))
@@ -76,6 +88,25 @@ local function LocalConfirms()
     if not db then return {} end
     if type(db.requestConfirms) ~= "table" then db.requestConfirms = {} end
     return db.requestConfirms
+end
+
+-- What the guildmates did, received live (OnLive): new requests, closes, takes / drops, gifts, confirmations
+local function Live()
+    if not db then return { new = {}, closed = {}, takes = {}, gifts = {}, confirms = {} } end
+    if type(db.requestsLive) ~= "table" then db.requestsLive = {} end
+    local live = db.requestsLive
+    for _, k in ipairs({ "new", "closed", "takes", "gifts", "confirms" }) do
+        if type(live[k]) ~= "table" then live[k] = {} end
+    end
+    return live
+end
+
+-- A live entry the bot's list now accounts for: the companion's file was written well after it, or too old
+local function Stale(at)
+    local file = _G.WallOfShameForever_Orders
+    local updated = type(file) == "table" and tonumber(file.updated) or 0
+    at = at or 0
+    return updated > at + LIVE_MARGIN or time() - at > LOCAL_DAYS * 86400
 end
 
 -- « id;name;qty;mode;status » (status p pending, r received, x not received) → table
@@ -111,6 +142,16 @@ local function Overlay(list)
             req.pending = true
         end
     end
+    for id, g in pairs(Live().gifts) do
+        local req = byId[g.request]
+        if (req and FindGift(req, id)) or Stale(g.at) or (bot and not req) then
+            Live().gifts[id] = nil
+        elseif req then
+            -- not marked pending: the asker can confirm it at once (the giver's companion sends it in seconds)
+            table.insert(req.gifts, 1, { id = id, name = g.by or "?", qty = g.qty, mode = g.mode, status = "p" })
+            AddWaiting(req, g.mode, g.qty)
+        end
+    end
     for id, c in pairs(confirms) do
         local req = byId[c.request]
         local gift = req and FindGift(req, id)
@@ -118,6 +159,17 @@ local function Overlay(list)
             confirms[id] = nil
         elseif gift then
             gift.status, gift.pending = c.action == "got" and "r" or "x", true
+            AddWaiting(req, gift.mode, -gift.qty)
+            if c.action == "got" then req.received = req.received + gift.qty end
+        end
+    end
+    for id, c in pairs(Live().confirms) do
+        local req = byId[c.request]
+        local gift = req and FindGift(req, id)
+        if (gift and gift.status ~= "p") or Stale(c.at) or (bot and not req) then
+            Live().confirms[id] = nil
+        elseif gift and req.by == c.by then
+            gift.status = c.action == "got" and "r" or "x"
             AddWaiting(req, gift.mode, -gift.qty)
             if c.action == "got" then req.received = req.received + gift.qty end
         end
@@ -169,6 +221,44 @@ function Requests.List()
             if not (a and a.action == "close") then list[#list + 1] = copy end
         end
     end
+    local live = Live()
+    for i = #list, 1, -1 do
+        local req, c = list[i], live.closed[list[i].id]
+        if c and Stale(c.at) then
+            live.closed[req.id] = nil
+        elseif c and req.by == c.by then
+            table.remove(list, i)
+        end
+    end
+    for id, c in pairs(live.closed) do
+        if not seen[id] and (BotList() or Stale(c.at)) and not live.new[id] then live.closed[id] = nil end
+    end
+    for id, r in pairs(live.new) do
+        if seen[id] or Stale(r.at) then
+            live.new[id] = nil
+        elseif not live.closed[id] then
+            table.insert(list, 1, { id = id, item = r.item, qty = r.qty, reward = r.reward or "", note = r.note or "",
+                by = r.by or "?", byClass = r.byClass, at = r.at, takers = "", mine = false, taking = false,
+                received = 0, waitMail = 0, waitHand = 0, gifts = {} })
+        end
+    end
+    local byId = {}
+    for _, req in ipairs(list) do byId[req.id] = req end
+    for key, t in pairs(live.takes) do
+        -- « Lex, Bob » (the bot's takers) with this guildmate added or removed; forgotten once the list shows it
+        local req = byId[t.request]
+        local names, index = {}, nil
+        for name in tostring(req and req.takers or ""):gmatch("[^,]+") do
+            names[#names + 1] = name:match("^%s*(.-)%s*$")
+            if names[#names] == t.name then index = #names end
+        end
+        if not req or Stale(t.at) or (t.take and index) or (not t.take and not index) then
+            live.takes[key] = nil
+        else
+            if t.take then names[#names + 1] = t.name else table.remove(names, index) end
+            req.takers = table.concat(names, ", ")
+        end
+    end
     for id, a in pairs(actions) do
         if now - (a.at or 0) > LOCAL_DAYS * 86400 then
             actions[id] = nil
@@ -193,15 +283,20 @@ function Requests.Payload(action, request, item, qty, reward, note)
     local base = table.concat({ "2", "R", key .. ":R:" .. request .. ":" .. action .. gift .. ":" .. time(), name, realm, guild,
         UnitLevel("player"), classFile or "", time(), battleTag, action, request, item or "", qty or "",
         Short(reward, REWARD_MAX) }, "|") .. "|"
-    local room = (ns.STRIP_MAX_PAYLOAD or 240) - #base
-    local text = Short(note, NOTE_MAX)
-    while #text > room and #text > 0 do text = Short(text, select(2, text:gsub("[^\128-\191]", "")) - 1) end
-    return base .. (room > 0 and text or "")
+    return base .. Fit(Short(note, NOTE_MAX), (ns.STRIP_MAX_PAYLOAD or 240) - #base)
 end
 
-local function Send(payload)
+-- The live message for the guildmates online (v0.9.11): Q|action|request|item|qty|reward|note
+function Requests.LiveMessage(action, request, item, qty, reward, note)
+    local base = table.concat({ "Q", action, request, item or "", qty or "", Short(reward, REWARD_MAX) }, "|") .. "|"
+    return base .. Fit(Short(note, NOTE_MAX), LIVE_MAX - #base)
+end
+
+-- To the companion (strip now, outbox on /reload) and, live, to the guildmates online
+local function Send(payload, action, request, item, qty, reward, note)
     ns.AddToOutbox(payload)
     if ns.QueueStrip then ns.QueueStrip(payload) end
+    if ns.Send then ns.Send(Requests.LiveMessage(action, request, item, qty, reward, note)) end
 end
 
 -- A new request. Returns its id, or nil and why
@@ -215,7 +310,7 @@ function Requests.New(item, qty, reward, note)
     local _, classFile = UnitClass("player")
     LocalActions()[id] = { action = "new", at = time(), item = item, qty = qty, reward = Short(reward, REWARD_MAX),
         note = Short(note, NOTE_MAX), by = name, byClass = classFile }
-    Send(Requests.Payload("new", id, item, qty, reward, note))
+    Send(Requests.Payload("new", id, item, qty, reward, note), "new", id, item, qty, reward, note)
     return id
 end
 
@@ -224,7 +319,7 @@ function Requests.Act(request, action)
     if not db or not request then return nil end
     LocalActions()[request.id] = { action = action, at = time() }
     local payload = Requests.Payload(action, request.id)
-    Send(payload)
+    Send(payload, action, request.id)
     return payload
 end
 
@@ -237,7 +332,7 @@ function Requests.Give(req, qty, mode)
     if mode ~= "mail" and mode ~= "hand" then return nil, "req_err_give_mode" end
     local id = "g" .. NewId()
     LocalGifts()[id] = { request = req.id, qty = qty, mode = mode, at = time(), by = (ns.Identity()) }
-    Send(Requests.Payload("give", req.id, req.item, qty, mode, id))
+    Send(Requests.Payload("give", req.id, req.item, qty, mode, id), "give", req.id, req.item, qty, mode, id)
     return id
 end
 
@@ -247,8 +342,36 @@ function Requests.Confirm(req, gift, got)
     local action = got and "got" or "notgot"
     LocalConfirms()[gift.id] = { request = req.id, action = action, at = time() }
     local payload = Requests.Payload(action, req.id, "", "", "", gift.id)
-    Send(payload)
+    Send(payload, action, req.id, "", "", "", gift.id)
     return payload
+end
+
+-- A guildmate's action, received live (« Q » guild message, WallOfShameForever.lua); the tab shows it at once
+function Requests.OnLive(sender, class, action, request, item, qty, reward, note)
+    if not db or type(sender) ~= "string" or sender == "" or type(request) ~= "string" then return end
+    if request == "" or #request > 40 then return end
+    local live, now = Live(), time()
+    item, qty = tonumber(item), tonumber(qty)
+    if action == "new" then
+        if not item or item <= 0 or not qty or qty < 1 or qty > 999 then return end
+        live.new[request] = { item = item, qty = math.floor(qty), reward = Short(reward, REWARD_MAX),
+            note = Short(note, NOTE_MAX), by = sender, byClass = class ~= "" and class or nil, at = now }
+    elseif action == "close" then
+        live.closed[request] = { by = sender, at = now }
+    elseif action == "take" or action == "drop" then
+        live.takes[request .. ":" .. sender] = { request = request, name = sender, take = action == "take", at = now }
+    elseif action == "give" then
+        if type(note) ~= "string" or not note:match("^g%w+$") or not qty or qty < 1 or qty > 999 then return end
+        if reward ~= "mail" and reward ~= "hand" then return end
+        live.gifts[note] = { request = request, qty = math.floor(qty), mode = reward, by = sender, at = now }
+    elseif action == "got" or action == "notgot" then
+        if type(note) ~= "string" or not note:match("^g%w+$") then return end
+        live.confirms[note] = { request = request, action = action, by = sender, at = now }
+    else
+        return
+    end
+    if Requests.Refresh then Requests.Refresh() end
+    if ns.Hub then ns.Hub.Refresh() end
 end
 
 -- Open requests of the others for this item, still needed (tooltip, loot)
@@ -344,6 +467,8 @@ local function Refresh()
     panel.tabMine:SetLabel(confirm > 0 and L("req_tab_mine_confirm", #mineList, confirm) or L("req_tab_mine", #mineList))
     SetViewButton(panel.tabGuild, view == "guild")
     SetViewButton(panel.tabMine, view == "mine")
+    panel.reload:SetLabel(L("req_reload"))
+    panel.reload.tip = L("req_reload_tip")
     panel.form:SetShown(view == "mine")
     panel.listFrame:ClearAllPoints()
     if view == "mine" then
@@ -450,6 +575,12 @@ local function Build(parent)
     panel.tabGuild:SetPoint("TOPLEFT", 0, -4)
     panel.tabMine = UI.Button(panel, { width = 230, height = 22, size = 12, onClick = function() Requests.SetView("mine") end })
     panel.tabMine:SetPoint("LEFT", panel.tabGuild, "RIGHT", 6, 0)
+    -- reloads the interface: the game reads the companion's file (the bot's list) only then (v0.9.11)
+    panel.reload = UI.Button(panel, { width = 110, height = 22, size = 12, variant = "dark", onClick = function()
+        local reload = (C_UI and C_UI.Reload) or ReloadUI
+        if reload then reload() end
+    end })
+    panel.reload:SetPoint("TOPRIGHT", 0, -4)
 
     -- new request (« My requests » only): the item slot, quantity, reward, note, publish
     local f = CreateFrame("Frame", nil, panel)

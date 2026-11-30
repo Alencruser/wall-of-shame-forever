@@ -1541,6 +1541,9 @@ local function OnAddonMessage(text, sender)
             AddLog(L("log_death", ShortName(sender), a or "?", b or "", killedBy))
             ShowBanner("death", ShortName(sender), m.class, a, b, e, nil, tonumber(g)) -- g: sentence number
         end
+    elseif kind == "Q" then
+        -- a guild request's action (Requests.lua, v0.9.11): shown at once, before the bot's list
+        if not isSelf and ns.Requests then ns.Requests.OnLive(ShortName(sender), m.class, a, b, c, d, e, f) end
     elseif kind == "P" then
         -- position for the world map (GuildMap.lua)
         if not isSelf and ns.OnPosition then ns.OnPosition(ShortName(sender), a, b, c, d, e) end

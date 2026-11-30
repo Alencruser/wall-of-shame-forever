@@ -925,3 +925,79 @@ class RequestsTest(unittest.TestCase):
         a.ns.Hub.Show("requests")
         panel = a.g.WallOfShameForeverRequests
         self.assertIn("compagnon (0.8.0", panel.empty._text)
+
+    # v0.9.11: every action also goes live to the guildmates online (« Q » guild message, like deaths)
+    def receive(self, a, text, sender="Bob-CAMWOWEU5Realm2PvP"):
+        a.g.Fire("CHAT_MSG_ADDON", "WALLOFSHAME", text, "GUILD", sender)
+
+    def test_live_send(self):
+        a = self.addon(bot=self.GIFTED)
+        sent = []
+        a.ns.Send = lambda msg: sent.append(msg)
+        req = a.ns.Requests
+        rid = req.New(1468, 5, "2 po", "Pour la quête|des murlocs")
+        self.assertEqual(sent[-1], f"Q|new|{rid}|1468|5|2 po|Pour la quête des murlocs")
+        shown = {r.id: r for r in a.lua_list(req.List())}
+        req.Act(shown["abc123"], "take")
+        self.assertEqual(sent[-1], "Q|take|abc123||||")
+        gid = req.Give(shown["abc123"], 15, "hand")
+        self.assertEqual(sent[-1], f"Q|give|abc123|1468|15|hand|{gid}")
+        mine = shown["def456"]
+        req.Confirm(mine, a.lua_list(mine.toConfirm)[0], False)
+        self.assertEqual(sent[-1], "Q|notgot|def456||||gaa9")
+        # a long note in two-byte letters still fits an addon message (255 bytes)
+        self.assertLessEqual(len(req.LiveMessage("new", "x" * 16, 123456, 999, "é" * 20, "é" * 60).encode()), 250)
+
+    def test_live_receive(self):
+        a = self.addon(bot=self.GIFTED)
+        req = a.ns.Requests
+        a.ns.Hub.Show("requests")
+        panel = a.g.WallOfShameForeverRequests
+        # a guildmate's new request: in the guild's view at once
+        self.receive(a, "Q|new|bob1|4306|3|1 po|Pour un sac")
+        new = {r.id: r for r in a.lua_list(req.List())}["bob1"]
+        self.assertEqual((new.by, new.qty, new.note, new.mine, new.left), ("Bob", 3, "Pour un sac", False, 3))
+        self.assertEqual(panel.tabGuild.label._text, "Guilde (2)")
+        # takes care of it, then of another one
+        self.receive(a, "Q|take|abc123||||")
+        self.assertEqual({r.id: r for r in a.lua_list(req.List())}["abc123"].takers, "Bob")
+        self.receive(a, "Q|drop|abc123||||")
+        self.assertEqual({r.id: r for r in a.lua_list(req.List())}["abc123"].takers, "")
+        # a gift on my request: to confirm at once
+        self.receive(a, "Q|give|def456|2589|4|mail|gbob1")
+        mine = {r.id: r for r in a.lua_list(req.List())}["def456"]
+        self.assertEqual((mine.waiting, sorted(g.id for g in a.lua_list(mine.toConfirm))), (9, ["gaa9", "gbob1"]))
+        self.assertEqual(panel.tabMine.label._text, "Mes demandes (1) · 2 à confirmer")
+        # the asker of abc123 confirms a gift: received for everyone; someone else's confirmation is ignored
+        self.receive(a, "Q|got|abc123||||gaa1", sender="Lwi Zi-CAMWOWEU5Realm2PvP")
+        self.receive(a, "Q|got|abc123||||gaa2")
+        other = {r.id: r for r in a.lua_list(req.List())}["abc123"]
+        self.assertEqual((other.received, other.waiting), (40, 10))
+        # only the asker closes: Bob can't close mine, Lwi Zi closes hers
+        self.receive(a, "Q|close|def456||||")
+        self.receive(a, "Q|close|abc123||||", sender="Lwi Zi-CAMWOWEU5Realm2PvP")
+        self.assertEqual(sorted(r.id for r in a.lua_list(req.List())), ["bob1", "def456"])
+        # junk is ignored
+        self.receive(a, "Q|give|def456|2589|4|pigeon|gbob2")
+        self.receive(a, "Q|explode|def456||||")
+        self.assertIsNone(a.db.requestsLive.gifts.gbob2)
+
+    def test_live_after_reload(self):
+        # the companion's file written after the live actions: the bot's list is the truth again
+        a = self.addon(bot=self.GIFTED)
+        self.receive(a, "Q|new|bob1|4306|3||")
+        self.receive(a, "Q|close|abc123||||", sender="Lwi Zi-CAMWOWEU5Realm2PvP")
+        a.g.WallOfShameForever_Orders.updated = a.g.STATE.now + 300
+        self.assertEqual(sorted(r.id for r in a.lua_list(a.ns.Requests.List())), ["abc123", "def456"])
+        self.assertIsNone(a.db.requestsLive.new.bob1)
+        self.assertIsNone(a.db.requestsLive.closed.abc123)
+
+    def test_reload_button(self):
+        a = self.addon(bot=self.BOT)
+        a.lua.execute("reloads = 0 function ReloadUI() reloads = reloads + 1 end")
+        a.ns.Hub.Show("requests")
+        b = a.g.WallOfShameForeverRequests.reload
+        self.assertEqual(b.label._text, "Actualiser")
+        self.assertIn("Recharge l'interface", b.tip)
+        b.GetScript(b, "OnClick")(b)
+        self.assertEqual(a.g.reloads, 1)

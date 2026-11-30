@@ -1,5 +1,11 @@
 # Wall of Shame Forever
 
+## v0.9.11 (2026-11-30)
+
+- Requests live: a new request, « I take care of it », a close, a gift and its confirmation reach the guildmates
+  online at once (like deaths), without waiting for the companion and a /reload. The bot's list stays the reference.
+- « Actualiser » button in the Requests tab: reloads the interface to read the bot's list again.
+
 ## v0.9.10 (2026-11-30)
 
 - Crit records removed: the game hides from addons every hit's amount (Combat Log tab, combat events and damage
