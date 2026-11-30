@@ -1,5 +1,11 @@
 # Wall of Shame Forever
 
+## v0.9.10 (2026-11-30)
+
+- Crit records removed: the game hides from addons every hit's amount (Combat Log tab, combat events and damage
+  meter alike), so the biggest crit cannot be known. `/wos crit` and the crit banner are gone, the saved records
+  are cleared.
+
 ## v0.9.9 (2026-11-30)
 
 - Crit records: the Combat Log tab is no longer asked to fill itself again after a fight (that emptied it for a

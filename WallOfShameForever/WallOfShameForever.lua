@@ -181,7 +181,6 @@ local LAYOUT = {
     -- duel: between the broken swords (down to y 100) and the bottom of the frame (y 150),
     -- narrower (faces on both sides); on two lines, size 14 keeps the zone line in the room
     duel = { title = 103, sub = 133, title2 = 101, sub2 = 136, size2 = 14, inset = 72 },
-    crit = { title = 96, sub = 126, title2 = 88, sub2 = 134 }, -- the level-up's banner (art and sound)
 }
 local TEXT_INSET = 60 -- left and right, keeps the text inside the panel (LAYOUT inset overrides)
 local TITLE_SIZE = 26
@@ -300,7 +299,7 @@ local function ShowBanner(kind, name, classFile, level, zone, other, otherClass,
         if #activeBanners >= MAX_BANNERS then ReleaseBanner(activeBanners[1]) end
 
         local zoneText = (zone and zone ~= "") and ("  -  " .. zone) or ""
-        local tex = MEDIA .. "banners\\" .. (kind == "crit" and "level" or kind)
+        local tex = MEDIA .. "banners\\" .. kind
         b.art:SetTexture(tex)
         b.shine:SetTexture(tex)
         local texts = ns.LOCALES[Lang()]
@@ -333,13 +332,6 @@ local function ShowBanner(kind, name, classFile, level, zone, other, otherClass,
                 b.sub:SetText("|cffe6dcd2" .. L("banner_duel_against") .. "|r " .. ClassColored(other or "?", otherClass)
                     .. "|cffe6dcd2" .. zoneText .. "|r")
             end
-        elseif kind == "crit" then
-            -- level: the amount; other: what crit; otherClass: "d" damage or "h" heal
-            local heal = otherClass == "h"
-            SetTitle(b, kind, L(heal and "banner_crit_heal" or "banner_crit", level or "?"))
-            if heal then b.title:SetTextColor(0.45, 1, 0.5) else b.title:SetTextColor(1, 0.55, 0.2) end
-            b.sub:SetText(ClassColored(name, classFile) .. "|cffe6dcd2" .. ((other and other ~= "") and ("  -  " .. other) or "")
-                .. zoneText .. "|r")
         else
             SetTitle(b, kind, L("banner_level", level or "?"))
             b.title:SetTextColor(1, 0.82, 0.35)
@@ -353,7 +345,7 @@ local function ShowBanner(kind, name, classFile, level, zone, other, otherClass,
         b:Show()
         table.insert(activeBanners, b)
         LayoutBanners()
-        if db.sound then PlayBannerSound(kind == "crit" and "level" or kind) end -- never a sound without its banner
+        if db.sound then PlayBannerSound(kind) end -- never a sound without its banner
     end
 end
 
@@ -1549,13 +1541,6 @@ local function OnAddonMessage(text, sender)
             AddLog(L("log_death", ShortName(sender), a or "?", b or "", killedBy))
             ShowBanner("death", ShortName(sender), m.class, a, b, e, nil, tonumber(g)) -- g: sentence number
         end
-    elseif kind == "C" then
-        -- new personal crit record (Crits.lua): a = "d" damage or "h" heal, b = amount, c = what crit, d = zone
-        if not isSelf and (a == "d" or a == "h") and tonumber(b) then
-            local who = ClassColored(ShortName(sender), m.class)
-            Print(L(a == "h" and "chat_crit_heal" or "chat_crit", who, b, c or "?"))
-            ShowBanner("crit", ShortName(sender), m.class, b, d, c, a)
-        end
     elseif kind == "P" then
         -- position for the world map (GuildMap.lua)
         if not isSelf and ns.OnPosition then ns.OnPosition(ShortName(sender), a, b, c, d, e) end
@@ -1659,6 +1644,7 @@ frame:SetScript("OnEvent", function(_, event, ...)
         db.members = db.members or {}
         db.log = db.log or {}
         db.outbox = db.outbox or {}
+        db.crits = nil -- crit records (0.9.7 to 0.9.9), removed: the game hides each hit's amount from addons
         -- before 0.2.1, "Chamy-Chan" and "Chamy Chan" were two players: keep one
         local dashed = {}
         for key in pairs(db.members) do
@@ -2157,8 +2143,6 @@ SlashCmdList.WALLOFSHAMEFOREVER = function(raw)
         SetConnection(code)
     elseif msg == "" then
         ToggleWindow()
-    elseif msg == "crit" or msg == "crits" then
-        if ns.Crits then ns.Crits.Debug() end -- why each crit line of the Combat Log tab counts or not
     elseif msg == "log" then
         Print(L("recent_events"))
         for i = 1, math.min(20, #db.log) do
@@ -2281,11 +2265,5 @@ ns.IsGuildMember = function(name)
     return m ~= nil and m.inGuild == true
 end
 ns.L = L
--- For Crits.lua: the player's own new record (own banners option)
-ns.ShowOwnCrit = function(kind, amount, spell, zone)
-    if not db.selfBanner then return end
-    local _, classFile = UnitClass("player")
-    ShowBanner("crit", ShortName(playerName), classFile, amount, zone, spell, kind)
-end
 ns.ClassColored = ClassColored
 ns.ClassName = ClassName

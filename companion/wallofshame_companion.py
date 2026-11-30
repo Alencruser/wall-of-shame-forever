@@ -333,10 +333,6 @@ def check_outbox(paths, mtimes, state, sender, order_poller=None):
                     + ("option off" if ev["off"] else f"{len(ev['gear'])} item(s), {len(ev['talents'])} talent tree(s)"))
                 sender.push(ev, None)
                 continue
-            if ev["type"] == "crit":  # new personal record (addon 0.9.7): the bot keeps the 5 best, late is fine
-                log(f"crit record found in SavedVariables: {ev['name']} {ev['amount']} ({ev['spell']})")
-                sender.push(ev, None)
-                continue
             if ev["type"] == "bankitems":  # a new id per reading: the bot merges them, late is fine
                 log(f"guild bank item log found in SavedVariables: {len(ev['lines'])} line(s) read by {ev['name']}")
                 sender.push(ev, None)

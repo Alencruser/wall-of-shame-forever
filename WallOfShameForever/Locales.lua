@@ -836,22 +836,3 @@ for k, v in pairs({
     req_empty_guild = "Personne dans la guilde ne demande rien pour l'instant.",
     req_empty_mine = "Tu n'as aucune demande ouverte. Glisse un objet dans la case ci-dessus pour le demander à la guilde.",
 }) do ns.LOCALES.fr[k] = v end
-
--- Crit records (Crits.lua, v0.9.7)
-for k, v in pairs({
-    banner_crit = "Crit record: %s!",
-    banner_crit_heal = "Heal crit record: %s!",
-    chat_crit = "%s beat their crit record: %s (%s)!",
-    chat_crit_heal = "%s beat their heal crit record: %s (%s)!",
-    crit_own = "New crit record: %s (%s)!",
-    crit_own_heal = "New heal crit record: %s (%s)!",
-}) do ns.LOCALES.en[k] = v end
-
-for k, v in pairs({
-    banner_crit = "Record de crit : %s !",
-    banner_crit_heal = "Record de soin critique : %s !",
-    chat_crit = "%s bat son record de crit : %s (%s) !",
-    chat_crit_heal = "%s bat son record de soin critique : %s (%s) !",
-    crit_own = "Nouveau record de crit : %s (%s) !",
-    crit_own_heal = "Nouveau record de soin critique : %s (%s) !",
-}) do ns.LOCALES.fr[k] = v end
