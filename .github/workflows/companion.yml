@@ -70,7 +70,7 @@ jobs:
           fi
       - name: Install
         # wheels only: no package runs its own setup code while installing
-        run: python -m pip install --only-binary=:all: -r requirements.txt -r requirements-dev.txt
+        run: "python -m pip install --only-binary=:all: -r requirements.txt -r requirements-dev.txt"
       - name: Tests
         run: python -m unittest discover -s tests
       # macOS: the project's self-signed certificate (secrets MACOS_CERT_P12 in base64 and
