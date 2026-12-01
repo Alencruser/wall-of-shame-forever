@@ -49,9 +49,51 @@ def run():
         return
 
     import pystray
+    import pairing
     import wallofshame_companion as companion
 
     stop = threading.Event()
+    icon_ref = {}
+    pair_lock = threading.Lock()
+
+    def pair_dialog(auto=False):
+        """Asks the pairing code (system window) and pairs this PC (pairing.py). One window at a time."""
+        if not pair_lock.acquire(blocking=False):
+            return
+        try:
+            intro = ("The guild's shared code is turned off: pair this PC to keep sending.\n\n" if auto else "")
+            code = osplat.ask_text(intro + "Pairing code (6 characters): get one with /compagnon on Discord, "
+                                   "or on the site, page Mon compagnon.")
+            if not code:
+                return
+            sender = companion.SENDER
+            try:
+                who = companion.PAIRING.pair(sender.url if sender else None, code)
+            except pairing.PairError as e:
+                osplat.message(str(e), warning=True)
+                return
+            if sender:
+                sender.paired()
+            osplat.message(f"This PC is paired: {who}.\nWhat it sends is now in your name.")
+        finally:
+            pair_lock.release()
+            if "icon" in icon_ref:
+                icon_ref["icon"].update_menu()
+
+    def unpair():
+        companion.PAIRING.forget()
+        osplat.message("This PC is no longer paired. It sends with the guild code again, if it is still open.")
+        if "icon" in icon_ref:
+            icon_ref["icon"].update_menu()
+
+    def pair_clicked(_icon, _item):
+        threading.Thread(target=pair_dialog, daemon=True).start()
+
+    def unpair_clicked(_icon, _item):
+        threading.Thread(target=unpair, daemon=True).start()
+
+    # the bot says the guild code is turned off: the pairing window opens by itself
+    companion.PAIR_NEEDED = lambda: threading.Thread(target=pair_dialog, kwargs={"auto": True}, daemon=True).start()
     worker = threading.Thread(target=companion_main, args=(companion, stop), daemon=True)
     worker.start()
 
@@ -86,12 +128,15 @@ def run():
     menu = pystray.Menu(
         pystray.MenuItem(lambda _i: f"Status: {companion.STATUS['wow']}", None, enabled=False),
         pystray.MenuItem(lambda _i: f"Bot: {companion.STATUS['bot']}", None, enabled=False),
+        pystray.MenuItem(lambda _i: f"Account: {companion.PAIRING.account_text()}", None, enabled=False),
         pystray.MenuItem(lambda _i: companion.STATUS["last"] or "Nothing sent yet", None, enabled=False),
         pystray.MenuItem(lambda _i: companion.STATUS["screen"], None, enabled=False,
                          visible=lambda _i: bool(companion.STATUS["screen"])),
         pystray.Menu.SEPARATOR,
         pystray.MenuItem("Allow screen recording…", allow_screen,
                          visible=lambda _i: bool(companion.STATUS["screen"])),
+        pystray.MenuItem("Pair this PC…", pair_clicked, visible=lambda _i: not companion.PAIRING.paired()),
+        pystray.MenuItem("Unpair this PC", unpair_clicked, visible=lambda _i: companion.PAIRING.paired()),
         pystray.MenuItem("Open log", open_log),
         pystray.MenuItem(osplat.STARTUP_LABEL, toggle_startup, checked=lambda _i: osplat.startup_enabled(),
                          visible=FROZEN),
@@ -107,6 +152,7 @@ def run():
         pystray.MenuItem("Quit", quit_app),
     )
     icon = pystray.Icon(APP, load_icon(), NAME, menu)
+    icon_ref["icon"] = icon
 
     def refresh():  # tooltip and menu follow the status
         while not stop.wait(3):

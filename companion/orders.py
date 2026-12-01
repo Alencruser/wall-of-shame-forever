@@ -375,7 +375,7 @@ class Orders:
                 return None
             self.next_poll = now + POLL_INTERVAL
             self.thread = threading.Thread(
-                target=self._run, args=(sender.code, sender.url, sender.key, list(paths), list(game_dirs), now),
+                target=self._run, args=(sender.code, sender.url, sender.auth(), list(paths), list(game_dirs), now),
                 name="orders", daemon=True)
             thread = self.thread
         thread.start()

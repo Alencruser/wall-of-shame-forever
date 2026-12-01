@@ -77,6 +77,33 @@ def confirm(text):
     return "Uninstall" in result.stdout
 
 
+def ask_text(text):
+    """A one-line answer in a system dialog, or None if cancelled."""
+    r = _osascript(f'display dialog {_quote(text)} with title {_quote(NAME)} default answer "" '
+                   'buttons {"Cancel", "OK"} default button "OK"')
+    if r.returncode != 0:  # Cancel
+        return None
+    found = re.search(r"text returned:(.*)$", r.stdout.strip(), re.S)
+    return (found.group(1).strip() if found else "") or None
+
+
+# --- Password store (the login Keychain, through the system's security tool) ---------------------
+
+def secret_set(name, value):
+    subprocess.run(["security", "add-generic-password", "-U", "-s", APP, "-a", name, "-w", value],
+                   check=True, capture_output=True)
+
+
+def secret_get(name):
+    r = subprocess.run(["security", "find-generic-password", "-s", APP, "-a", name, "-w"],
+                       capture_output=True, text=True)
+    return r.stdout.strip() or None if r.returncode == 0 else None
+
+
+def secret_delete(name):
+    subprocess.run(["security", "delete-generic-password", "-s", APP, "-a", name], capture_output=True)
+
+
 def open_path(path):
     subprocess.run(["open", path])
 

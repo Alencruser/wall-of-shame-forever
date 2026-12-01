@@ -77,6 +77,71 @@ def confirm(text):
     return user32.MessageBoxW(None, text, NAME, MB_YESNO | MB_ICONWARNING) == IDYES
 
 
+def ask_text(text):
+    """A one-line answer in a small system window (Windows' input box), or None if cancelled."""
+    quote = lambda value: "'" + value.replace("'", "''") + "'"
+    script = ("Add-Type -AssemblyName Microsoft.VisualBasic; "
+              "[Console]::OutputEncoding = [Text.Encoding]::UTF8; "
+              f"[Microsoft.VisualBasic.Interaction]::InputBox({quote(text)}, {quote(NAME)}, '')")
+    try:
+        r = subprocess.run(["powershell", "-NoProfile", "-Command", script], capture_output=True, text=True,
+                           encoding="utf-8", creationflags=CREATE_NO_WINDOW, timeout=900)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return r.stdout.strip() or None
+
+
+# --- Password store (Windows Credential Manager, generic credentials of this user) ----------------
+
+class _CREDENTIAL(ctypes.Structure):
+    _fields_ = [("Flags", wintypes.DWORD), ("Type", wintypes.DWORD), ("TargetName", wintypes.LPWSTR),
+                ("Comment", wintypes.LPWSTR), ("LastWritten", wintypes.FILETIME),
+                ("CredentialBlobSize", wintypes.DWORD), ("CredentialBlob", ctypes.POINTER(ctypes.c_ubyte)),
+                ("Persist", wintypes.DWORD), ("AttributeCount", wintypes.DWORD), ("Attributes", ctypes.c_void_p),
+                ("TargetAlias", wintypes.LPWSTR), ("UserName", wintypes.LPWSTR)]
+
+
+advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
+advapi32.CredWriteW.argtypes = [ctypes.POINTER(_CREDENTIAL), wintypes.DWORD]
+advapi32.CredReadW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD,
+                               ctypes.POINTER(ctypes.POINTER(_CREDENTIAL))]
+advapi32.CredDeleteW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD]
+advapi32.CredFree.argtypes = [ctypes.c_void_p]
+CRED_TYPE_GENERIC, CRED_PERSIST_LOCAL_MACHINE, ERROR_NOT_FOUND = 1, 2, 1168
+
+
+def _target(name):
+    return f"{APP}:{name}"
+
+
+def secret_set(name, value):
+    blob = value.encode("utf-8")
+    buf = (ctypes.c_ubyte * len(blob)).from_buffer_copy(blob)
+    cred = _CREDENTIAL(Type=CRED_TYPE_GENERIC, TargetName=_target(name), CredentialBlobSize=len(blob),
+                       CredentialBlob=ctypes.cast(buf, ctypes.POINTER(ctypes.c_ubyte)),
+                       Persist=CRED_PERSIST_LOCAL_MACHINE, UserName=APP)
+    if not advapi32.CredWriteW(ctypes.byref(cred), 0):
+        raise OSError(ctypes.get_last_error(), "CredWrite failed")
+
+
+def secret_get(name):
+    found = ctypes.POINTER(_CREDENTIAL)()
+    if not advapi32.CredReadW(_target(name), CRED_TYPE_GENERIC, 0, ctypes.byref(found)):
+        if ctypes.get_last_error() == ERROR_NOT_FOUND:
+            return None
+        raise OSError(ctypes.get_last_error(), "CredRead failed")
+    try:
+        cred = found.contents
+        return ctypes.string_at(cred.CredentialBlob, cred.CredentialBlobSize).decode("utf-8")
+    finally:
+        advapi32.CredFree(found)
+
+
+def secret_delete(name):
+    if not advapi32.CredDeleteW(_target(name), CRED_TYPE_GENERIC, 0) and ctypes.get_last_error() != ERROR_NOT_FOUND:
+        raise OSError(ctypes.get_last_error(), "CredDelete failed")
+
+
 def open_path(path):
     os.startfile(path)
 

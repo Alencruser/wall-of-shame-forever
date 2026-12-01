@@ -25,6 +25,7 @@ import connection
 import events
 import orders
 import osplat
+import pairing
 import strip
 import wowpath
 
@@ -56,6 +57,10 @@ osplat.init()  # Windows: per-monitor DPI awareness (real pixels)
 
 # Short status for the tray icon (see app.py)
 STATUS = {"wow": "looking for WoW...", "bot": "no connection code yet", "last": "", "screen": ""}
+SENDER = None  # the running Sender (main), for the tray's "Pair this PC..."
+PAIR_NEEDED = None  # set by the tray: opens the pairing window when the guild code is turned off
+# This PC's pairing (personal token in the system's password store), shared with the tray
+PAIRING = pairing.Pairing(DATA_DIR, lambda text: log(text))
 
 
 def log(msg):
@@ -111,6 +116,14 @@ class Rejected(Exception):
     """403: the code is good, the bot does not want this one event (older bots: another guild)."""
 
 
+class TokenRefused(Exception):
+    """401 with this PC's personal token: cut on the site, or the member left the Discord server."""
+
+
+class SharedKeyCut(Exception):
+    """401: the guild's shared code was turned off by an admin, only paired PCs may send."""
+
+
 class Sender:
     """Posts events to the bot, retrying failures; in dry run, saves them to ./out.
 
@@ -123,6 +136,8 @@ class Sender:
         self.code, self.url, self.key, self.pinned = None, None, None, False
         self.queue = []  # [event, jpeg bytes or None, next try, delay]
         self.warned = False
+        self.on_pair_needed = None
+        self.warned_cut = False  # the tray opens the pairing window (app.py)
         self.game_dirs = []  # for the versions sent with each event (wowpath.version_header)
 
     def set_code(self, code, pinned=False):
@@ -145,6 +160,18 @@ class Sender:
         log(("sending your deaths to " if first else "new connection code from the guild, now sending to ")
             + self.url)
         for item in self.queue:  # retry right away, also what the old code got refused for
+            item[2], item[3] = 0, 5
+
+    def auth(self):
+        """This PC's personal token for this bot (pairing.py), else the guild's shared key."""
+        return PAIRING.token_for(self.url) or self.key
+
+    def paired(self):
+        """This PC was just paired: what waits is sent at once, with the token."""
+        self.warned_cut = False
+        if self.url:
+            STATUS["bot"] = urllib.parse.urlsplit(self.url).netloc
+        for item in self.queue:
             item[2], item[3] = 0, 5
 
     def queued(self, event_id):
@@ -179,6 +206,22 @@ class Sender:
                         f"screenshot: {'yes' if jpeg else 'no'})")
                 else:
                     log(f"sent {ev['id']} ({ev['source']}, screenshot: {'yes' if jpeg else 'no'})")
+            except TokenRefused:  # cut: back to the guild code, at once
+                PAIRING.forget(tell_bot=False)
+                item[2] = 0
+                STATUS["bot"] = "this PC was unpaired: pair it again"
+                log("the bot refused this PC's personal token (cut on the site, or you left the Discord "
+                    "server): unpaired, sending with the guild code if it is still open")
+            except SharedKeyCut:  # kept: sent once this PC is paired
+                item[2] = now + 600
+                STATUS["bot"] = "guild code turned off: pair this PC"
+                if not self.warned_cut:
+                    log("the guild's shared code is turned off: pair this PC (tray menu > Pair this PC...) "
+                        "with a code from /compagnon on Discord")
+                    self.warned_cut = True
+                    hook = self.on_pair_needed or PAIR_NEEDED
+                    if hook:
+                        hook()
             except Refused:
                 # kept: retried as soon as the guild information has a new code
                 item[2] = now + 3600
@@ -204,10 +247,15 @@ class Sender:
                     f.write(jpeg)
             return
         files = {"screenshot": ("death.jpg", jpeg, "image/jpeg")} if jpeg else None
-        r = requests.post(self.url, headers={"Authorization": f"Bearer {self.key}",
+        token = PAIRING.token_for(self.url)
+        r = requests.post(self.url, headers={"Authorization": f"Bearer {token or self.key}",
                                              **wowpath.version_header(self.game_dirs)},
                           data={"event": json.dumps(ev, ensure_ascii=False)}, files=files, timeout=15)
         if r.status_code == 401:
+            if token:
+                raise TokenRefused()
+            if "jumelle" in (getattr(r, "text", "") or ""):  # the bot's "code de guilde coupé : jumelle ton compagnon"
+                raise SharedKeyCut()
             raise Refused()
         if r.status_code == 403:
             raise Rejected()
@@ -412,7 +460,9 @@ def main(stop=None):
     stop = stop or threading.Event()
     cfg = load_config()
     dry_run = "--dry-run" in sys.argv
+    global SENDER
     state, sender = State(), Sender(dry_run)
+    SENDER = sender
     order_poller = orders.Orders(log)
     if dry_run:
         log(f"dry run: events and screenshots saved to {OUT_DIR}")

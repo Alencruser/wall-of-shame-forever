@@ -22,6 +22,29 @@ See `companion/connection.py` (`encode` builds one). The bot only serves its own
   another guild or another realm are ignored with `200`, never refused
 - regenerating the key on Discord cuts off old codes (someone who left the guild keeps the code)
 
+## Pairing (personal token)
+
+The guild key says which guild sends, not which player: anyone with the code could send in another
+player's name. Pairing gives each PC a **personal token** tied to the player's Discord account.
+
+1. The player gets a 6-character code (10 minutes, single use): `/compagnon` on Discord, or the
+   site's page Mon compagnon. Alphabet `23456789ABCDEFGHJKMNPQRSTVWXYZ`, shown as `K7P-Q2M`.
+2. Tray menu > Pair this PC... The companion sends
+   `POST <events route with its last segment replaced by "pair">` (`…/shamewall/pair`),
+   JSON `{"code": "K7PQ2M", "device": "<computer name>"}`, and gets
+   `{"token": "wosp_…", "guild": "<server name>", "name": "<player's Discord name>"}`.
+   `401`: unknown or expired code; `429`: too many tries (10 per address and 10 minutes).
+3. The token goes in the system's password store (Windows Credential Manager, macOS Keychain),
+   never in a file; `pairing.json` only names the bot (scheme and host) and the account. It replaces
+   the guild key in `Authorization: Bearer` for **that bot only**.
+4. "Unpair this PC": `POST …/shamewall/unpair` with the token in `Authorization`; the bot cuts it.
+
+With a token, the bot checks each event's `battletag`: unknown, it is linked to the player; already
+another player's, the event gets `403` (dropped). A `401` with a token means it was cut (on the site,
+or the member left the Discord server): the companion forgets it and goes back to the guild key. A `401`
+whose text contains "jumelle" means the guild key was turned off by an admin: the companion keeps the
+event and opens the pairing window.
+
 ## Request
 
 `POST <url from the code>`, `multipart/form-data`
