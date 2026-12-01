@@ -25,6 +25,7 @@ Compagnon sorti sans annonce : une ligne <!-- sans-annonce: Compagnon X.Y.Z --> 
 - **Records de crit retirés** : le jeu cache aux addons le montant de chaque coup, impossible de connaître le plus gros crit
 - Addon : mettez-le à jour depuis CurseForge. Le direct ne marche qu'entre joueurs qui ont tous la v0.9.11
 
+<!-- sans-annonce: Compagnon 0.9.0 -->
 <!-- sans-annonce: Compagnon 0.8.6 -->
 <!-- sans-annonce: Compagnon 0.8.5 -->
 <!-- sans-annonce: Compagnon 0.8.4 -->
