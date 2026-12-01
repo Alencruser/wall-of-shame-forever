@@ -9,7 +9,7 @@ Installe **Wall of Shame Forever** depuis CurseForge : <lien CurseForge>
 • Télécharge `WallOfShameCompanion.exe` épinglé dans ce salon (réservé à la guilde, ne le partage pas)
 • **Jeu fermé**, lance-le : il s'installe tout seul, se lance avec Windows et tourne en fond (icône Bagarre Club près de l'horloge). Tu peux supprimer le fichier téléchargé
 • Windows affiche « Windows a protégé votre ordinateur » : clique **Informations complémentaires** puis **Exécuter quand même**
-• C'est tout : pas de code à taper, tout est déjà réglé
+• **Jumelle-le, une seule fois** : tape `/compagnon` sur Discord, puis dans le menu du compagnon (icône près de l'horloge) clique **Pair this PC…** et tape le code reçu. Le menu affiche alors ton nom : tout ce qu'il envoie est à ton nom
 
 **Sur Mac** 🍎
 • Télécharge le zip Mac épinglé : `-mac-arm64` pour les Mac M1, M2, M3…, `-mac-x86_64` pour les Mac Intel (menu Pomme > À propos de ce Mac)
@@ -21,7 +21,7 @@ Installe **Wall of Shame Forever** depuis CurseForge : <lien CurseForge>
 
 **Bon à savoir**
 • Joue en **fenêtré** ou **plein écran fenêtré**, sinon la capture sort noire
-• Mets ton battletag dans `#battletags` : le bot te mentionne et affiche ton niveau
+• Ton battletag est appris tout seul dès que ton compagnon jumelé envoie quelque chose : plus besoin de le déclarer
 • Une mort pas arrivée sur Discord ? `/wos flush` en jeu, elle part (sans capture)
 • Toutes les commandes : `/wos help`
 • Pour le désinstaller : Paramètres Windows > Applications > Wall of Shame Forever companion

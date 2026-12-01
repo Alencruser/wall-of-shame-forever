@@ -23,7 +23,7 @@ Made for **WoW Forever**. Everyone in the guild installs the addon. **English an
 **3. Discord bot (optional).** Only if your guild runs a Discord bot that receives the events (see Connection code below): your deaths, level-ups, duels and killing blows are posted on your Discord with screenshots, and the craft orders, item requests and the other bot tabs of the window come alive.
 
 1. **Once per guild, an officer** (a rank allowed to edit the guild information) **pastes the bot's code into the guild information** (Guild > Guild Info, the "Guild Information" text). The code comes from whoever runs the bot. Blizzard does not let addons write the guild information, so it has to be pasted by hand; the rest of the text can stay. Every member's addon reads the code from there.
-2. **Each player** adds their Battle.net battletag where the bot asks for it (so it knows who you are on Discord), downloads the companion program (links below) and starts it next to the game. It finds WoW by itself, and updates itself from its menu.
+2. **Each player** downloads the companion program (links below), starts it next to the game, then **pairs it once**: the guild's bot gives a 6-character code (`/compagnon` on Discord with Bagarre's bot), and the companion's menu > **Pair this PC…** takes it. The bot then knows who sends, and learns your battletag by itself. The companion finds WoW by itself, and updates itself from its menu.
 3. Play in **windowed** or **windowed fullscreen** mode (an exclusive fullscreen screenshot can be black), and type `/reload` once: the companion gets the code from the addon at that moment.
 
 `/wos discord` stops sending anything to the bot at any time.

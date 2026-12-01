@@ -40,6 +40,10 @@ Players have nothing to configure: install the addon, start the companion.
   go to the bot, which accepts events without a guild. To cut someone off, generate a new
   key (see Changing the key).
 - **Players**: start the companion. The WoW folder is found automatically (see below).
+  Then **pair it once**: the bot gives a 6-character code (`/compagnon` on Discord, or the
+  site's page Mon compagnon), tray menu > **Pair this PC…** takes it. The bot then knows which
+  player sends and learns the battletag by itself; the token is kept in the system's password
+  store (see `docs/bot-api.md`, Pairing). Until a PC is paired, it sends with the guild code.
   `/wos striptest` in game checks that the strip is read.
 - `--dry-run` saves events and screenshots to `out/` instead of sending them;
   `config.example.toml` documents the optional settings.
