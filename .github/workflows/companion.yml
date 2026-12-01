@@ -10,6 +10,12 @@ on:
   push:
     tags: ["companion-v*"]
 
+# Least privilege: read-only token everywhere; only the release job gets write access (below).
+# Every action is pinned by its full commit SHA (a tag can be moved to other code); the comment gives
+# the tag it was resolved from. To update one: git ls-remote https://github.com/<owner>/<repo> refs/tags/<tag>
+permissions:
+  contents: read
+
 jobs:
   build:
     strategy:
@@ -27,8 +33,10 @@ jobs:
       run:
         working-directory: companion
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.12"
           architecture: ${{ matrix.arch }}
@@ -61,7 +69,8 @@ jobs:
             exit 1
           fi
       - name: Install
-        run: python -m pip install -r requirements.txt -r requirements-dev.txt
+        # wheels only: no package runs its own setup code while installing
+        run: python -m pip install --only-binary=:all: -r requirements.txt -r requirements-dev.txt
       - name: Tests
         run: python -m unittest discover -s tests
       # macOS: the project's self-signed certificate (secrets MACOS_CERT_P12 in base64 and
@@ -97,7 +106,7 @@ jobs:
           echo "MACOS_SIGN_IDENTITY=$identity" >> "$GITHUB_ENV"
       - name: Build
         run: python build.py
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: companion-${{ matrix.name }}
           path: ${{ matrix.file }}
@@ -110,11 +119,11 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           path: artifacts
           merge-multiple: true
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           name: Wall of Shame Forever companion ${{ github.ref_name }}
           files: artifacts/*
