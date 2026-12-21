@@ -496,14 +496,24 @@ local KILLER_MEMORY = 30 -- seconds: an older hit is not the killer
 local LEVEL_UNITS = { "target", "mouseover", "targettarget", "pettarget",
     "party1target", "party2target", "party3target", "party4target" }
 local function FindUnitLevel(guid)
-    if not guid then return nil end
+    if Secret(guid) or not guid then return nil end
     if levelCache[guid] then return levelCache[guid] end
+    -- in combat the game may hide a unit's GUID or level (secret value): skip that unit
+    local function Check(unit)
+        local g = UnitGUID(unit)
+        if g == nil or Secret(g) or g ~= guid then return nil end
+        local level = UnitLevel(unit)
+        if level == nil or Secret(level) then return nil end
+        levelCache[guid] = level
+        return level
+    end
     for _, unit in ipairs(LEVEL_UNITS) do
-        if UnitGUID(unit) == guid then levelCache[guid] = UnitLevel(unit) return levelCache[guid] end
+        local level = Check(unit)
+        if level then return level end
     end
     for i = 1, 40 do
-        local unit = "nameplate" .. i
-        if UnitGUID(unit) == guid then levelCache[guid] = UnitLevel(unit) return levelCache[guid] end
+        local level = Check("nameplate" .. i)
+        if level then return level end
     end
 end
 
@@ -527,23 +537,28 @@ end
 -- WoW Forever: addons may not listen to the combat log, but the death recap (the game's
 -- "Death Recap" window) lists the last hits taken, with the attacker's name and GUID.
 -- Returns the last hit as { name, guid, sig } (sig: tells this death from the previous one).
+local function Plain(v) return Secret(v) and "?" or tostring(v) end -- a secret value is never read
 local function RecapHit()
     if not (C_DeathRecap and C_DeathRecap.GetRecapEvents) then return nil end
     local ok, events = pcall(C_DeathRecap.GetRecapEvents)
     if not ok or type(events) ~= "table" or #events == 0 then return nil end
     local last = events[1]
     for _, e in ipairs(events) do
-        if (tonumber(e.timestamp) or 0) > (tonumber(last.timestamp) or 0) then last = e end
+        if not Secret(e.timestamp) and not Secret(last.timestamp)
+            and (tonumber(e.timestamp) or 0) > (tonumber(last.timestamp) or 0) then last = e end
     end
     local name, guid = last.sourceName, last.sourceGUID
+    if Secret(name) then return nil end -- killer hidden by the game: unknown
+    if Secret(guid) then guid = nil end -- name kept, level unknown
     local env = last.environmentalType
+    if Secret(env) then env = nil end
     if env and env ~= "" then
         env = tostring(env):lower():gsub("^%l", string.upper) -- FALLING -> Falling
         name, guid = ns.LOCALES.en["env_" .. env] and env or "Environment", nil
     end
     if not name or name == "" then return nil end
     return { name = name, guid = guid,
-        sig = table.concat({ #events, tostring(last.timestamp), tostring(last.sourceGUID), tostring(last.amount) }, ":") }
+        sig = table.concat({ #events, Plain(last.timestamp), Plain(last.sourceGUID), Plain(last.amount) }, ":") }
 end
 
 -- The recap of this death, not the previous one (it stays readable until the next death)
