@@ -1,5 +1,11 @@
 # Wall of Shame Forever
 
+## v0.9.12 (2026-12-21)
+
+- No more Lua error on a death in PvP: in combat the game hides some units' GUID or level from addons. The
+  killer's level search skips those units (the killer is still named, level unknown), and a hidden name or GUID in
+  the death recap is ignored.
+
 ## v0.9.11 (2026-11-30)
 
 - Requests live: a new request, « I take care of it », a close, a gift and its confirmation reach the guildmates
