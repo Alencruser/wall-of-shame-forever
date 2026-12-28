@@ -18,6 +18,12 @@ Compagnon sorti sans annonce : une ligne <!-- sans-annonce: Compagnon X.Y.Z --> 
 (le bot ne la lit pas comme une annonce, le workflow l'accepte à la place de l'entrée).
 -->
 
+## Addon v0.10.0 + Compagnon 0.9.1
+
+- **Dons directs** : onglet Demandes > **Dons**. Glisse un objet, choisis un guildeux dans la liste de la guilde, courrier ou main propre. Il est prévenu dans le chat et valide **Reçu / Pas reçu** (reçu d'office après 14 jours)
+- **Proposer une activité depuis le jeu** : onglet Activités > **Proposer une activité** (donjon, farm, BG, PvP, pexing, jour et heure). Le bot poste la carte sur Discord comme `/activite`, et l'organisateur peut la supprimer depuis le jeu
+- **Mettez à jour le compagnon en 0.9.1** (menu du compagnon > **Check for updates**) : sans lui, les dons et les activités créées en jeu n'arrivent pas au bot. Addon : mettez-le à jour depuis CurseForge
+
 ## Addon v0.9.11
 
 - **Demandes en direct** : une nouvelle demande, « je m'en occupe », un don, sa confirmation ou une demande fermée s'affichent **tout de suite** chez les guildeux connectés, comme les morts. Plus besoin d'attendre un `/reload`

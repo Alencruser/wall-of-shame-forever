@@ -1,5 +1,15 @@
 # Wall of Shame Forever
 
+## v0.10.0 (2026-12-28)
+
+- Direct gifts: « Gifts » view of the Requests tab. Drop an item, choose a guildmate from the guild roster
+  (online first), by mail or in person, an optional note. The guildmate is told in chat (live, or at login) and
+  confirms received / not received; without an answer it counts as received after 14 days. Needs the companion 0.9.1.
+- Plan an activity from the game: « Plan an activity » in the Activities tab (type, place or title, day and time,
+  required level). The bot posts the Discord card like /activite; it shows « being published » until then, the
+  guildmates online get a chat line, and the organizer can delete it from the activity's window. Needs the
+  companion 0.9.1.
+
 ## v0.9.12 (2026-12-21)
 
 - No more Lua error on a death in PvP: in combat the game hides some units' GUID or level from addons. The
