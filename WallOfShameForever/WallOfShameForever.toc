@@ -17,6 +17,7 @@ WallOfShameForever.lua
 GuildMap.lua
 Orders.lua
 Requests.lua
+Offers.lua
 GuildBank.lua
 Follow.lua
 Armory.lua

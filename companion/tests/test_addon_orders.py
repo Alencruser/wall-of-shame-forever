@@ -11,7 +11,7 @@ import lupa.lua51 as lua51
 import events
 
 ADDON = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "WallOfShameForever")
-FILES = ["Locales.lua", "UI.lua", "Hub.lua", "DeathStrip.lua", "WallOfShameForever.lua", "Orders.lua", "Requests.lua"]
+FILES = ["Locales.lua", "UI.lua", "Hub.lua", "DeathStrip.lua", "WallOfShameForever.lua", "Orders.lua", "Requests.lua", "Offers.lua"]
 ME = "Chamy Chan-CAMWOWEU5Realm2PvP"
 
 STUBS = r"""
@@ -1001,3 +1001,125 @@ class RequestsTest(unittest.TestCase):
         self.assertIn("Recharge l'interface", b.tip)
         b.GetScript(b, "OnClick")(b)
         self.assertEqual(a.g.reloads, 1)
+
+
+class OffersTest(unittest.TestCase):
+    """v0.10.0: direct gifts (« Dons » view of the « Demandes » tab): 2|R|…|offer payloads with « recipient; »,
+    live notices, the recipient's confirmation, the guild roster, the bot's lists merged with local actions."""
+
+    ROSTER = r"""
+    ROSTER = { { "Lwi-Zi-CAMWOWEU5Realm2PvP", 40, "MAGE", false }, { "Chamy-Chan-CAMWOWEU5Realm2PvP", 21, "SHAMAN", true },
+               { "Bob-CAMWOWEU5Realm2PvP", 12, "HUNTER", true } }
+    function GetNumGuildMembers() return #ROSTER end
+    function GetGuildRosterInfo(i)
+        local m = ROSTER[i]
+        return m[1], "", 0, m[2], "", "", "", "", m[4], 0, m[3]
+    end
+    function Ambiguate(name) return (name:gsub("%-CAMWOWEU5Realm2PvP$", "")) end
+    """
+    BOT = {"toMe": [{"id": "obot1", "item": 2589, "qty": 20, "mode": "mail", "note": "bandages", "from": "Lwi Zi",
+                     "fromClass": "MAGE", "to": "Chamy Chan", "at": 1763000000, "status": "p"}],
+           "fromMe": [{"id": "obot2", "item": 4306, "qty": 5, "mode": "hand", "note": "", "from": "Chamy Chan",
+                       "fromClass": "SHAMAN", "to": "Bob", "at": 1763000100, "status": "r"}]}
+
+    def addon(self, offers=None):
+        raw = {"updated": 1763030000, "orders": [], "placed": [], "hub": {"requests": []}}
+        if offers is not None:
+            raw["hub"]["offers"] = offers
+        a = Addon(raw_orders=raw)
+        a.lua.execute(self.ROSTER)
+        return a.login()
+
+    def receive(self, a, text, sender="Bob-CAMWOWEU5Realm2PvP"):
+        a.g.Fire("CHAT_MSG_ADDON", "WALLOFSHAME", text, "GUILD", sender)
+
+    def test_give(self):
+        a = self.addon(offers={"toMe": [], "fromMe": []})
+        sent = []
+        a.ns.Send = lambda msg: sent.append(msg)
+        off = a.ns.Offers
+        self.assertEqual(off.Give(2589, 5, "Chamy Chan", "mail", ""), (None, "off_err_to"))  # not to myself
+        self.assertEqual(off.Give(2589, 5, "Bob", "pigeon", ""), (None, "req_err_give_mode"))
+        oid = off.Give(2589, 5, "Lwi Zi", "hand", "pour tes|bandages")
+        ev = events.parse_payload(a.strips[-1], "realtime")
+        self.assertEqual((ev["type"], ev["action"], ev["request"], ev["item"], ev["qty"], ev["reward"], ev["note"]),
+                         ("request", "offer", oid, 2589, 5, "hand", "Lwi Zi;pour tes bandages"))
+        self.assertEqual(sent[-1], f"Q|offer|{oid}|2589|5|hand|Lwi Zi;pour tes bandages")
+        mine = a.lua_list(off.FromMe())
+        self.assertEqual((mine[0].id, mine[0].to, mine[0].status, mine[0].pending), (oid, "Lwi Zi", "p", True))
+        # the recipient's confirmation, heard live
+        self.receive(a, f"Q|ogot|{oid}||||", sender="Lwi-Zi-CAMWOWEU5Realm2PvP")
+        self.assertEqual(a.lua_list(off.FromMe())[0].status, "r")
+        self.assertTrue(any("a bien reçu ton don" in m for m in a.lua_list(a.g.STATE.chat)))
+
+    def test_live_offer_and_confirm(self):
+        a = self.addon(offers={"toMe": [], "fromMe": []})
+        off = a.ns.Offers
+        self.receive(a, "Q|offer|o123abc|4306|3|mail|Someone Else;pas pour moi")
+        self.assertEqual(a.lua_list(off.ToMe()), [])
+        self.receive(a, "Q|offer|o123abd|4306|3|mail|Chamy Chan;un sac")
+        got = a.lua_list(off.ToMe())
+        self.assertEqual((got[0].id, got[0]["from"], got[0].qty, got[0].note), ("o123abd", "Bob", 3, "un sac"))
+        self.assertTrue(any("Bob" in m and "te donne 3" in m for m in a.lua_list(a.g.STATE.chat)))
+        sent = []
+        a.ns.Send = lambda msg: sent.append(msg)
+        off.Confirm(got[0], False)
+        self.assertEqual(events.parse_payload(a.strips[-1], "realtime")["action"], "onotgot")
+        self.assertEqual(sent[-1], "Q|onotgot|o123abd||||")
+        self.assertEqual(a.lua_list(off.ToMe()), [])
+
+    def test_bot_lists_and_view(self):
+        a = self.addon(offers=self.BOT)
+        off = a.ns.Offers
+        self.assertEqual([o.id for o in a.lua_list(off.ToMe())], ["obot1"])
+        self.assertEqual([(o.id, o.status) for o in a.lua_list(off.FromMe())], [("obot2", "r")])
+        a.ns.Offers.Notice()  # once at login already
+        self.assertEqual(len([m for m in a.lua_list(a.g.STATE.chat) if "Lwi Zi" in m and "te donne 20" in m]), 1)
+        # the tab opens on « Dons » when a gift waits for me
+        a.ns.Hub.Show("requests")
+        panel = a.g.WallOfShameForeverRequests
+        self.assertEqual(panel.view, "offers")
+        self.assertEqual(panel.tabOffers.label._text, "Dons \u00b7 1 à valider")
+        view = off.View()
+        self.assertTrue(view.IsShown(view))
+        self.assertFalse(panel.listFrame.IsShown(panel.listFrame))
+        rows = [r for r in a.lua_list(view.rows) if r.IsShown(r)]
+        self.assertEqual([r.offer.id for r in rows], ["obot1", "obot2"])
+        self.assertTrue(rows[0].yes.IsShown(rows[0].yes))
+        self.assertFalse(rows[1].yes.IsShown(rows[1].yes))
+        rows[0].yes.GetScript(rows[0].yes, "OnClick")(rows[0].yes)
+        self.assertEqual(events.parse_payload(a.strips[-1], "realtime")["action"], "ogot")
+        self.assertEqual(a.lua_list(off.ToMe()), [])
+        self.assertEqual(panel.tabOffers.label._text, "Dons")
+
+    def test_roster_and_form(self):
+        a = self.addon(offers={"toMe": [], "fromMe": []})
+        off = a.ns.Offers
+        roster = a.lua_list(off.Roster())
+        self.assertEqual([(m.name, m.online) for m in roster], [("Bob", True), ("Lwi Zi", False)])  # without me
+        a.ns.Hub.Show("requests")
+        a.ns.Requests.SetView("offers")
+        view = off.View()
+        give = view.form.give
+        self.assertFalse(give.IsEnabled(give))
+        off.ShowPicker()
+        picker = off.Picker()
+        picker.filter.SetText(picker.filter, "lw")
+        off.RefreshPicker()
+        rows = [b for b in a.lua_list(picker.rows) if b.IsShown(b)]
+        self.assertEqual([b.member.name for b in rows], ["Lwi Zi"])
+        rows[0].GetScript(rows[0], "OnClick")(rows[0])
+        self.assertFalse(picker.IsShown(picker))
+        panel = a.g.WallOfShameForeverRequests
+        panel.IsVisible = lambda self: True
+        a.ns.Requests.OnInsertLink("|cffffffff|Hitem:2589::::|h[Étoffe de lin]|h|r")  # Shift+click: the gift's slot
+        self.assertEqual(off.Form().item, 2589)
+        mail = view.form.modes.mail
+        mail.GetScript(mail, "OnClick")(mail)
+        self.assertTrue(give.IsEnabled(give))
+        view.form.qty.SetText(view.form.qty, "7")
+        view.form.note.SetText(view.form.note, "")
+        give.GetScript(give, "OnClick")(give)
+        ev = events.parse_payload(a.strips[-1], "realtime")
+        self.assertEqual((ev["action"], ev["item"], ev["qty"], ev["reward"], ev["note"]), ("offer", 2589, 7, "mail", "Lwi Zi;"))
+        self.assertIsNone(off.Form().to)

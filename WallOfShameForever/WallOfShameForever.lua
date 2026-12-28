@@ -2252,6 +2252,7 @@ end
 ns.Send = Send
 ns.Print = Print
 ns.Identity = Identity
+ns.ShortName = ShortName
 ns.Clean = Clean
 ns.AddToOutbox = AddToOutbox
 ns.GetDB = function() return db end

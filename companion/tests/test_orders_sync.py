@@ -97,6 +97,15 @@ class PayloadTest(unittest.TestCase):
         self.assertIsNone(events.parse_payload(base + "give|6a1b2c3d123|1468|0|hand|g6a1b2c001", "realtime"))
         self.assertEqual(events.parse_payload(base + "got|6a1b2c3d123||||g6a1b2c001", "realtime")["action"], "got")
         self.assertIsNone(events.parse_payload(base + "notgot|6a1b2c3d123||||", "realtime"))
+        # direct gift (addon 0.10.0): « recipient;note », then the recipient confirms
+        ev = events.parse_payload(base + "offer|o6a1b2c001|2589|20|mail|Lwi Zi;pour tes bandages", "realtime")
+        self.assertEqual((ev["action"], ev["request"], ev["item"], ev["qty"], ev["reward"], ev["note"]),
+                         ("offer", "o6a1b2c001", 2589, 20, "mail", "Lwi Zi;pour tes bandages"))
+        self.assertIsNone(events.parse_payload(base + "offer|o6a1b2c001|2589|20|mail|;sans receveur", "realtime"))
+        self.assertIsNone(events.parse_payload(base + "offer|o6a1b2c001||20|mail|Lwi Zi", "realtime"))
+        self.assertIsNone(events.parse_payload(base + "offer|o6a1b2c001|2589|20|pigeon|Lwi Zi", "realtime"))
+        self.assertEqual(events.parse_payload(base + "ogot|o6a1b2c001||||", "realtime")["action"], "ogot")
+        self.assertEqual(events.parse_payload(base + "onotgot|o6a1b2c001||||", "realtime")["action"], "onotgot")
 
     def test_outbox_sends_requests_and_activities(self):
         # companion 0.8.0 crashed here (KeyError 'zone'): both fell into the death branch

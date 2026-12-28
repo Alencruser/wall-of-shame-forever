@@ -342,6 +342,13 @@ send no `placed`; companions before 0.7.2 ignore it.
   most). Actions: `give` (someone else: qty given, cut to what is still needed; reward = mode `mail` or
   `hand`; note = the gift's id), `got` / `notgot` (the asker confirms a gift; note = its id). A gift pending
   for 14 days is received automatically. Closed requests keep their gifts (history)
+- direct gifts (companion 0.9.1, addon 0.10.0): `hub.offers` = { toMe, fromMe }: the gifts made to this player
+  and not confirmed yet, and this player's own gifts of the last 30 days (pending first), 12 at most each:
+  { id, item, qty, mode (`mail` | `hand`), note, from, fromClass, to, at (s), status (`p`, `r` or `x`) }.
+  Actions, in `request` events: `offer` (request = the gift's id, item, qty 1 to 999, reward = mode, note =
+  « recipient;note », never to oneself), `ogot` / `onotgot` (the recipient only; request = the gift's id).
+  A gift pending for 14 days is received automatically; confirmed gifts are kept (history). Older companions
+  drop these actions
 - `hub.activities` (addon 0.8.0): each activity also has `id` (its Discord card), `type`, `size`, `levelMin`,
   `group` (« name;role;level » per member), `free` ({ tank, heal, dps } places left, dungeon only), `joined`
   and `myRole` (this player). Sign-ups come as `activity` events:

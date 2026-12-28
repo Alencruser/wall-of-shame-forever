@@ -30,7 +30,8 @@ FIELDS = {
     "F": ("follow", ["id", "name", "realm", "guild", "level", "class", "time", "battletag", "target", "start",
                      "seconds", "done"]),
     # guild item request (addon 0.8.0, "Demandes" tab): action new (item, qty, reward, note), take, drop
-    # (someone takes care of it, or no longer) or close (by who asked); request: its id
+    # (someone takes care of it, or no longer) or close (by who asked); request: its id. Gifts on a request
+    # (0.8.3): give, got, notgot. Direct gifts (addon 0.10.0): offer, ogot, onotgot
     "R": ("request", ["id", "name", "realm", "guild", "level", "class", "time", "battletag", "action", "request",
                       "item", "qty", "reward", "note"]),
     # sign-up to a guild activity from the game (addon 0.8.0): action join (role: tank, heal or dps for a
@@ -45,7 +46,7 @@ FIELDS = {
 NUMBERS = ("level", "killerLevel", "victimLevel", "time", "money", "start", "seconds", "item", "qty")
 # give (addon 0.8.3): qty given, reward = mode (mail or hand), note = the gift's id; got / notgot: the asker
 # confirms a gift (note = its id)
-REQUEST_ACTIONS = ("new", "take", "drop", "close", "give", "got", "notgot")
+REQUEST_ACTIONS = ("new", "take", "drop", "close", "give", "got", "notgot", "offer", "ogot", "onotgot")
 GIFT_MODES = ("mail", "hand")
 ORDER_STATUSES = ("done", "refused", "received", "cancelled")  # cancelled: by the buyer (addon 0.8.0)
 
@@ -202,6 +203,11 @@ def parse_payload(payload, source):
         if ev["action"] == "give" and not (ev["qty"] and 1 <= ev["qty"] <= 999 and ev["reward"] in GIFT_MODES):
             return None
         if ev["action"] in ("give", "got", "notgot") and not re.fullmatch(r"[0-9a-zA-Z]{4,24}", ev["note"]):
+            return None
+        # direct gift (addon 0.10.0): item, qty, mode in reward, « recipient;note » in note; ogot / onotgot:
+        # the recipient confirms it (request: the gift's id)
+        if ev["action"] == "offer" and not (ev["item"] and ev["qty"] and 1 <= ev["qty"] <= 999
+                                            and ev["reward"] in GIFT_MODES and ev["note"].split(";")[0].strip()):
             return None
     elif kind == "armory":
         ev["off"] = ev["gear"] == "off"

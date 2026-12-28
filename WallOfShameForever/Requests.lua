@@ -273,8 +273,9 @@ function Requests.List()
     return Overlay(list)
 end
 
--- The payload for the companion; the note is cut so it fits the strip
-function Requests.Payload(action, request, item, qty, reward, note)
+-- The payload for the companion; the note is cut so it fits the strip. prefix: raw text put before the note
+-- (a direct gift's « recipient; », Offers.lua), already cleaned
+function Requests.Payload(action, request, item, qty, reward, note, prefix)
     local name, realm, guild, battleTag = ns.Identity()
     local _, classFile = UnitClass("player")
     local key = name .. "-" .. realm
@@ -283,12 +284,13 @@ function Requests.Payload(action, request, item, qty, reward, note)
     local base = table.concat({ "2", "R", key .. ":R:" .. request .. ":" .. action .. gift .. ":" .. time(), name, realm, guild,
         UnitLevel("player"), classFile or "", time(), battleTag, action, request, item or "", qty or "",
         Short(reward, REWARD_MAX) }, "|") .. "|"
+    base = base .. (prefix or "")
     return base .. Fit(Short(note, NOTE_MAX), (ns.STRIP_MAX_PAYLOAD or 240) - #base)
 end
 
 -- The live message for the guildmates online (v0.9.11): Q|action|request|item|qty|reward|note
-function Requests.LiveMessage(action, request, item, qty, reward, note)
-    local base = table.concat({ "Q", action, request, item or "", qty or "", Short(reward, REWARD_MAX) }, "|") .. "|"
+function Requests.LiveMessage(action, request, item, qty, reward, note, prefix)
+    local base = table.concat({ "Q", action, request, item or "", qty or "", Short(reward, REWARD_MAX) }, "|") .. "|" .. (prefix or "")
     return base .. Fit(Short(note, NOTE_MAX), LIVE_MAX - #base)
 end
 
@@ -350,6 +352,10 @@ end
 function Requests.OnLive(sender, class, action, request, item, qty, reward, note)
     if not db or type(sender) ~= "string" or sender == "" or type(request) ~= "string" then return end
     if request == "" or #request > 40 then return end
+    if action == "offer" or action == "ogot" or action == "onotgot" then -- a direct gift (Offers.lua, v0.10.0)
+        if ns.Offers then ns.Offers.OnLive(sender, class, action, request, item, qty, reward, note) end
+        return
+    end
     local live, now = Live(), time()
     item, qty = tonumber(item), tonumber(qty)
     if action == "new" then
@@ -443,6 +449,7 @@ local function ItemInfo(id)
     local c = quality and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[quality]
     return name, icon, c and c.hex or "|cffffffff"
 end
+Requests.ItemInfo = ItemInfo
 
 -- The open requests of a view: "guild" (the others') or "mine"
 function Requests.ListOf(view)
@@ -463,13 +470,23 @@ local function Refresh()
     local view = panel.view or "guild"
     local mineList, guildList = Requests.ListOf("mine"), Requests.ListOf("guild")
     local confirm = #Requests.ToConfirm()
+    local offers = ns.Offers and #ns.Offers.ToMe() or 0
     panel.tabGuild:SetLabel(L("req_tab_guild", #guildList))
     panel.tabMine:SetLabel(confirm > 0 and L("req_tab_mine_confirm", #mineList, confirm) or L("req_tab_mine", #mineList))
+    panel.tabOffers:SetLabel(offers > 0 and L("req_tab_offers_confirm", offers) or L("req_tab_offers"))
     SetViewButton(panel.tabGuild, view == "guild")
     SetViewButton(panel.tabMine, view == "mine")
+    SetViewButton(panel.tabOffers, view == "offers")
     panel.reload:SetLabel(L("req_reload"))
     panel.reload.tip = L("req_reload_tip")
+    -- « Dons » (Offers.lua): its own form and list
+    if panel.offers then panel.offers:SetShown(view == "offers") end
+    panel.listFrame:SetShown(view ~= "offers")
     panel.form:SetShown(view == "mine")
+    if view == "offers" then
+        if ns.Offers then ns.Offers.Refresh() end
+        return
+    end
     panel.listFrame:ClearAllPoints()
     if view == "mine" then
         panel.listFrame:SetPoint("TOPLEFT", panel.form, "BOTTOMLEFT", 0, -12)
@@ -551,7 +568,7 @@ Requests.SetItem = SetItem
 
 function Requests.SetView(view)
     if not panel then return end
-    panel.view = view == "mine" and "mine" or "guild"
+    panel.view = (view == "mine" or view == "offers") and view or "guild"
     Refresh()
 end
 
@@ -565,33 +582,12 @@ local function Edit(parent, width, maxLetters, numeric)
     e:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
     return e
 end
+Requests.Edit = Edit
 
-local function Build(parent)
-    panel = CreateFrame("Frame", "WallOfShameForeverRequests", parent)
-    panel:SetAllPoints()
-
-    -- the two views: the guild's requests / mine
-    panel.tabGuild = UI.Button(panel, { width = 190, height = 22, size = 12, onClick = function() Requests.SetView("guild") end })
-    panel.tabGuild:SetPoint("TOPLEFT", 0, -4)
-    panel.tabMine = UI.Button(panel, { width = 230, height = 22, size = 12, onClick = function() Requests.SetView("mine") end })
-    panel.tabMine:SetPoint("LEFT", panel.tabGuild, "RIGHT", 6, 0)
-    -- reloads the interface: the game reads the companion's file (the bot's list) only then (v0.9.11)
-    panel.reload = UI.Button(panel, { width = 110, height = 22, size = 12, variant = "dark", onClick = function()
-        local reload = (C_UI and C_UI.Reload) or ReloadUI
-        if reload then reload() end
-    end })
-    panel.reload:SetPoint("TOPRIGHT", 0, -4)
-
-    -- new request (« My requests » only): the item slot, quantity, reward, note, publish
-    local f = CreateFrame("Frame", nil, panel)
-    panel.form = f
-    f:SetPoint("TOPLEFT", panel.tabGuild, "BOTTOMLEFT", 0, -10)
-    f:SetPoint("RIGHT", 0, 0)
-    f:SetHeight(118)
-    UI.Panel(f)
-    f.cap = UI.Caption(f, 15)
-    f.cap:SetPoint("TOPLEFT", 16, -12)
-
+-- The item slot of a form (f): drop an item on it, or click with one in hand; right click empties it.
+-- onItem(id or nil) when it changes; getItem() the current one (tooltip). Makes f.slot, f.slotIcon,
+-- f.itemName and f.hint.
+local function ItemSlot(f, onItem, getItem)
     f.slot = CreateFrame("Button", nil, f)
     f.slot:SetSize(44, 44)
     f.slot:SetPoint("TOPLEFT", 16, -38)
@@ -611,7 +607,7 @@ local function Build(parent)
         -- two values: « GetCursorInfo and GetCursorInfo() » would keep only the first (v0.8.2 fix)
         local kind, id = GetCursorInfo()
         if kind == "item" and tonumber(id) then
-            SetItem(tonumber(id))
+            onItem(tonumber(id))
             if ClearCursor then ClearCursor() end
             return true
         end
@@ -620,11 +616,12 @@ local function Build(parent)
     f.slot:SetScript("OnReceiveDrag", TakeCursor)
     f.slot:SetScript("OnClick", function(_, button)
         if TakeCursor() then return end
-        if button == "RightButton" then SetItem(nil) end
+        if button == "RightButton" then onItem(nil) end
     end)
     f.slot:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        if formItem and GameTooltip.SetItemByID and pcall(GameTooltip.SetItemByID, GameTooltip, formItem) then
+        local item = getItem()
+        if item and GameTooltip.SetItemByID and pcall(GameTooltip.SetItemByID, GameTooltip, item) then
             GameTooltip:AddLine(L("req_slot_clear"), 0.7, 0.7, 0.7, true)
         else
             GameTooltip:SetText(L("req_drop_hint"), 1, 1, 1, 1, true)
@@ -639,6 +636,39 @@ local function Build(parent)
     f.hint = UI.Text(f, "GameFontHighlight", UI.MUTED)
     f.hint:SetPoint("LEFT", f.slot, "RIGHT", 12, 0)
     f.hint:SetWidth(330)
+end
+Requests.ItemSlot = ItemSlot
+
+local function Build(parent)
+    panel = CreateFrame("Frame", "WallOfShameForeverRequests", parent)
+    panel:SetAllPoints()
+
+    -- the two views: the guild's requests / mine
+    panel.tabGuild = UI.Button(panel, { width = 160, height = 22, size = 12, onClick = function() Requests.SetView("guild") end })
+    panel.tabGuild:SetPoint("TOPLEFT", 0, -4)
+    panel.tabMine = UI.Button(panel, { width = 230, height = 22, size = 12, onClick = function() Requests.SetView("mine") end })
+    panel.tabMine:SetPoint("LEFT", panel.tabGuild, "RIGHT", 6, 0)
+    -- direct gifts (Offers.lua, v0.10.0)
+    panel.tabOffers = UI.Button(panel, { width = 170, height = 22, size = 12, onClick = function() Requests.SetView("offers") end })
+    panel.tabOffers:SetPoint("LEFT", panel.tabMine, "RIGHT", 6, 0)
+    -- reloads the interface: the game reads the companion's file (the bot's list) only then (v0.9.11)
+    panel.reload = UI.Button(panel, { width = 110, height = 22, size = 12, variant = "dark", onClick = function()
+        local reload = (C_UI and C_UI.Reload) or ReloadUI
+        if reload then reload() end
+    end })
+    panel.reload:SetPoint("TOPRIGHT", 0, -4)
+
+    -- new request (« My requests » only): the item slot, quantity, reward, note, publish
+    local f = CreateFrame("Frame", nil, panel)
+    panel.form = f
+    f:SetPoint("TOPLEFT", panel.tabGuild, "BOTTOMLEFT", 0, -10)
+    f:SetPoint("RIGHT", 0, 0)
+    f:SetHeight(118)
+    UI.Panel(f)
+    f.cap = UI.Caption(f, 15)
+    f.cap:SetPoint("TOPLEFT", 16, -12)
+
+    ItemSlot(f, SetItem, function() return formItem end)
 
     f.qtyLabel = UI.Text(f, "GameFontHighlightSmall", UI.MUTED)
     f.qtyLabel:SetPoint("TOPLEFT", 420, -36)
@@ -742,9 +772,18 @@ local function Build(parent)
         return r
     end
 
-    -- opens on « My requests » when a gift waits for my confirmation, else on the guild's
+    if ns.Offers then panel.offers = ns.Offers.Build(panel, panel.tabGuild) end
+
+    -- opens on « My requests » when a gift waits for my confirmation, on « Dons » when a direct gift does,
+    -- else on the guild's
     panel:SetScript("OnShow", function()
-        panel.view = (#Requests.ToConfirm() > 0 or formItem) and "mine" or "guild"
+        if #Requests.ToConfirm() > 0 or formItem then
+            panel.view = "mine"
+        elseif ns.Offers and #ns.Offers.ToMe() > 0 then
+            panel.view = "offers"
+        else
+            panel.view = "guild"
+        end
         Refresh()
     end)
     panel:Hide()
@@ -786,6 +825,7 @@ local function SmallWindow(name, width, height, key)
     w:Hide()
     return w
 end
+Requests.SmallWindow = SmallWindow
 
 local function ItemTitle(req)
     local name, _, hex = ItemInfo(req.item)
@@ -963,7 +1003,7 @@ ns.Hub.Register({ key = "requests", order = 25,
     label = function()
         local n = 0
         for _, r in ipairs(Requests.List()) do if not r.mine then n = n + 1 end end
-        local c = #Requests.ToConfirm()
+        local c = #Requests.ToConfirm() + (ns.Offers and #ns.Offers.ToMe() or 0)
         if c > 0 then return L("hub_tab_requests_confirm", n, c) end
         return L("hub_tab_requests", n)
     end,
@@ -980,7 +1020,7 @@ local function OnInsertLink(text)
     if not (panel and panel:IsShown() and panel:IsVisible()) then return end
     local id = ItemId(text)
     if not id then return end
-    SetItem(id)
+    if panel.view == "offers" and ns.Offers then ns.Offers.SetItem(id) else SetItem(id) end
     if StackSplitFrame and C_Timer then
         C_Timer.After(0, function()
             if StackSplitFrame:IsShown() then StackSplitFrame:Hide() end
