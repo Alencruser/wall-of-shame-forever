@@ -352,6 +352,10 @@ end
 function Requests.OnLive(sender, class, action, request, item, qty, reward, note)
     if not db or type(sender) ~= "string" or sender == "" or type(request) ~= "string" then return end
     if request == "" or #request > 40 then return end
+    if action == "activity" then -- an activity created in game (NewActivity.lua, v0.10.0)
+        if ns.NewActivity then ns.NewActivity.OnLive(sender, class, request, item, qty, reward, note) end
+        return
+    end
     if action == "offer" or action == "ogot" or action == "onotgot" then -- a direct gift (Offers.lua, v0.10.0)
         if ns.Offers then ns.Offers.OnLive(sender, class, action, request, item, qty, reward, note) end
         return

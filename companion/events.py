@@ -38,14 +38,19 @@ FIELDS = {
     # dungeon, else empty) or leave; activity: the id of its Discord card
     "A": ("activity", ["id", "name", "realm", "guild", "level", "class", "time", "battletag", "action", "activity",
                        "role"]),
+    # an activity created (create: activity = the addon's id, category = its type, title, when (s), minLevel,
+    # levelText) or deleted by its organizer (cancel: activity = its Discord card) from the game (addon 0.10.0)
+    "N": ("activity", ["id", "name", "realm", "guild", "level", "class", "time", "battletag", "action", "activity",
+                       "category", "title", "when", "minLevel", "levelText"]),
     # the character's gear, stats and talents for the site's « Armurerie » (addon 0.9.0, Armory.lua); gear "off":
     # the player turned the option off, the bot hides the character
     "G": ("armory", ["id", "name", "realm", "guild", "level", "class", "time", "battletag", "race", "gear", "stats",
                      "talents"]),
 }
-NUMBERS = ("level", "killerLevel", "victimLevel", "time", "money", "start", "seconds", "item", "qty")
+NUMBERS = ("level", "killerLevel", "victimLevel", "time", "money", "start", "seconds", "item", "qty", "when", "minLevel")
 # give (addon 0.8.3): qty given, reward = mode (mail or hand), note = the gift's id; got / notgot: the asker
 # confirms a gift (note = its id)
+ACTIVITY_TYPES = ("donjon", "farm", "bg", "pvp", "pex")
 REQUEST_ACTIONS = ("new", "take", "drop", "close", "give", "got", "notgot", "offer", "ogot", "onotgot")
 GIFT_MODES = ("mail", "hand")
 ORDER_STATUSES = ("done", "refused", "received", "cancelled")  # cancelled: by the buyer (addon 0.8.0)
@@ -191,6 +196,13 @@ def parse_payload(payload, source):
     elif kind == "follow":
         ev["done"] = ev["done"] == "1"
         if not ev["target"] or ev["start"] is None or ev["seconds"] is None:
+            return None
+    elif kind == "activity" and parts[1] == "N":
+        if ev["action"] == "create":
+            if not re.fullmatch(r"[0-9a-zA-Z]{4,24}", ev["activity"]) or ev["category"] not in ACTIVITY_TYPES \
+                    or not ev["when"]:
+                return None
+        elif ev["action"] != "cancel" or not re.fullmatch(r"\d{5,25}", ev["activity"]):
             return None
     elif kind == "activity":
         if ev["action"] not in ("join", "leave") or not re.fullmatch(r"\d{5,25}", ev["activity"])                 or ev["role"] not in ("", "tank", "heal", "dps"):

@@ -179,7 +179,7 @@ def clean_placed(data):
 # the addon's « Bagarre club » window (addon 0.7.0): titles, achievements, activities, bank goal and
 # challenges of the player, already worded by the bot. Kept as it comes, within these limits.
 HUB_MAX_DEPTH = 4
-HUB_MAX_ITEMS = 12
+HUB_MAX_ITEMS = 40  # 0.9.1: the activity form's dungeon list (32); the bot cuts its other lists to 12
 HUB_MAX_TEXT = 200
 HUB_KEY_RE = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,30}")
 

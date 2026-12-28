@@ -471,6 +471,9 @@ local function RefreshActivity()
         if full or tooLow or (dungeon and not chosenRole) then w.action:Disable() else w.action:Enable() end
     end
     w.status:SetText(status)
+    w.delete:SetShown(e.mine == true and ns.NewActivity ~= nil)
+    w.delete:SetLabel(L(w.confirmDelete == true and "actn_delete_confirm" or "actn_delete"))
+    w.delete:SetVariant(w.confirmDelete == true and "red" or "dark")
 end
 
 local function CreateActivityWindow()
@@ -536,6 +539,22 @@ local function CreateActivityWindow()
     w.action:SetPoint("BOTTOM", 0, 52)
     w.hint = UI.Text(w, "GameFontHighlightSmall", UI.MUTED)
     w.hint:SetPoint("BOTTOM", 0, 26)
+    -- the organizer deletes it (NewActivity.lua, v0.10.0): a second click confirms
+    w.delete = UI.Button(w, { width = 150, height = 22, size = 12, variant = "dark", onClick = function()
+        local e = w.event
+        if not (e and ns.NewActivity) then return end
+        if w.confirmDelete ~= true then
+            w.confirmDelete = true
+            RefreshActivity()
+            return
+        end
+        ns.NewActivity.Cancel(e)
+        ns.Print(L("actn_deleted", tostring(e.title ~= "" and e.title or e.label)))
+        w:Hide()
+        Hub.Refresh()
+    end })
+    w.delete:SetPoint("TOPRIGHT", -34, -76)
+    w.confirmDelete = false
     w:SetScript("OnShow", RefreshActivity)
     w:Hide()
     activityWin = w
@@ -545,7 +564,7 @@ end
 function Hub.ShowActivity(e)
     if not db then return end
     if not activityWin then CreateActivityWindow() end
-    if activityWin.event ~= e then chosenRole = nil end
+    if activityWin.event ~= e then chosenRole, activityWin.confirmDelete = nil, false end
     activityWin.event = e
     activityWin.hint:SetText(L("act_hint"))
     activityWin:Show()
@@ -575,7 +594,7 @@ local function BuildEvents(parent)
         hl:SetTexture("Interface\\Buttons\\WHITE8X8")
         hl:SetVertexColor(UI.GOLD[1], UI.GOLD[2], UI.GOLD[3], 0.08)
         r:SetScript("OnClick", function(self)
-            if self.event then
+            if self.event and self.event.id then -- not one being published (NewActivity.lua)
                 UI.ClickSound()
                 Hub.ShowActivity(self.event)
             end
@@ -606,6 +625,11 @@ local function BuildEvents(parent)
     panel.none:SetPoint("TOPLEFT", 16, -48)
     panel.hint = UI.Text(panel.body, "GameFontHighlightSmall", UI.MUTED)
     panel.hint:SetPoint("BOTTOMLEFT", 16, 14)
+    -- create one from the game (NewActivity.lua, v0.10.0)
+    panel.propose = UI.Button(panel.body, { width = 200, height = 24, size = 12, onClick = function()
+        if ns.NewActivity then ns.NewActivity.Show() end
+    end })
+    panel.propose:SetPoint("TOPRIGHT", -16, -10)
     return panel
 end
 
@@ -617,6 +641,9 @@ local function RefreshEvents(panel)
     panel.hint:SetText(L("hub_events_hint"))
     local days = { strsplit(",", L("hub_days")) }
     local list = type(data.activities) == "table" and data.activities or {}
+    if ns.NewActivity then list = ns.NewActivity.Merge(list) end
+    panel.propose:SetLabel(L("actn_propose"))
+    panel.propose:SetShown(ns.NewActivity ~= nil)
     for i, r in ipairs(panel.rows) do
         local e = list[i]
         if type(e) == "table" and tonumber(e.at) then
@@ -632,7 +659,7 @@ local function RefreshEvents(panel)
             r.joined:SetShown(joined and true or false)
             local level = (e.level or "") ~= "" and (" · " .. L("hub_event_level", e.level)) or ""
             r.by:SetText(L("hub_event_by", tostring(e.by or "?"), tonumber(e.members) or 0) .. level)
-            r.left:SetText(Until(e.at))
+            r.left:SetText(e.local_ and L("actn_publishing") or Until(e.at))
             r.more:SetText(e.id and L("act_more") or "")
             r:Show()
         else

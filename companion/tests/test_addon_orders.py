@@ -11,7 +11,7 @@ import lupa.lua51 as lua51
 import events
 
 ADDON = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "WallOfShameForever")
-FILES = ["Locales.lua", "UI.lua", "Hub.lua", "DeathStrip.lua", "WallOfShameForever.lua", "Orders.lua", "Requests.lua", "Offers.lua"]
+FILES = ["Locales.lua", "UI.lua", "Hub.lua", "DeathStrip.lua", "WallOfShameForever.lua", "Orders.lua", "Requests.lua", "Offers.lua", "NewActivity.lua"]
 ME = "Chamy Chan-CAMWOWEU5Realm2PvP"
 
 STUBS = r"""
@@ -1123,3 +1123,99 @@ class OffersTest(unittest.TestCase):
         ev = events.parse_payload(a.strips[-1], "realtime")
         self.assertEqual((ev["action"], ev["item"], ev["qty"], ev["reward"], ev["note"]), ("offer", 2589, 7, "mail", "Lwi Zi;"))
         self.assertIsNone(off.Form().to)
+
+
+class NewActivityTest(unittest.TestCase):
+    """v0.10.0: an activity created from the game (« Activités » tab): the bot's form, the checks, the 2|N|…
+    payload, the list with what is being published, deleting one's own, the live chat line."""
+
+    FORM = {"types": ["donjon;Donjon;0", "farm;Farm PO;0", "bg;BG;0", "pvp;PvP sauvage;0", "pex;Pexing;1"], "days": 7,
+            "donjon": ["Mortemines;Mortemines;18;23", "Gnomeregan;Gnomeregan;29;38"], "bg": ["Bassin d’Arathi;Bassin d’Arathi;;"]}
+    MINE = {"id": "1312345678901234567", "type": "farm", "label": "Farm PO", "title": "", "at": 1763040000, "by": "Chamy Chan",
+            "members": 0, "size": 5, "level": "", "levelMin": 0, "group": [], "joined": False, "myRole": "", "mine": True}
+
+    def addon(self, activities=None, companion="0.9.1"):
+        raw = {"updated": 1763030000, "companion": companion, "orders": [], "placed": [],
+               "hub": {"activityForm": self.FORM, "activities": activities or [], "requests": []}}
+        a = Addon(raw_orders=raw)
+        # time({...}) like the game: a date table → its timestamp
+        a.lua.execute("function time(t) if t then return os.time(t) end return STATE.now end")
+        return a.login()
+
+    def test_check_and_create(self):
+        a = self.addon()
+        na = a.ns.NewActivity
+        d = lambda **kw: a.to_lua(kw)
+        self.assertEqual(na.Check(d(category="raid", day=1, hour=21, minute=0)), (None, "actn_err_type"))
+        self.assertEqual(na.Check(d(category="donjon", title="Karazhan", day=1, hour=21, minute=0)), (None, "actn_err_place"))
+        self.assertEqual(na.Check(d(category="pex", title="Durotar", day=1, hour=21, minute=0)), (None, "actn_err_manual"))
+        self.assertEqual(na.Check(d(category="farm", day=0, hour=0, minute=0)), (None, "actn_err_past"))
+        self.assertEqual(na.Check(d(category="farm", day=1, hour=21, minute=0, minLevel="99")), (None, "actn_err_level"))
+        sent = []
+        a.ns.Send = lambda msg: sent.append(msg)
+        aid = na.Create(d(category="donjon", title="Mortemines", day=1, hour=21, minute=30, minLevel="18"))
+        ev = events.parse_payload(a.strips[-1], "realtime")
+        when = na.When(1, 21, 30)
+        self.assertEqual((ev["type"], ev["action"], ev["activity"], ev["category"], ev["title"], ev["when"], ev["minLevel"]),
+                         ("activity", "create", aid, "donjon", "Mortemines", when, 18))
+        self.assertEqual(sent[-1], f"Q|activity|{aid}|{when}|18|donjon|Mortemines")
+        # shown at once, « being published », until the bot's list has it
+        shown = a.lua_list(na.Merge(a.lua.table()))
+        self.assertEqual((shown[0].title, shown[0].at, shown[0].local_), ("Mortemines", when, True))
+        listed = a.lua_list(na.Merge(a.to_lua([dict(self.MINE, at=when)])))
+        self.assertEqual(len(listed), 1)
+        self.assertEqual(listed[0].id, self.MINE["id"])
+
+    def test_cancel_and_window(self):
+        a = self.addon(activities=[self.MINE])
+        na = a.ns.NewActivity
+        a.ns.Hub.Show("events")
+        e = a.lua_list(a.ns.Hub.Data().activities)[0]
+        a.ns.Hub.ShowActivity(e)
+        w = a.ns.Hub.ActivityWindow()
+        self.assertTrue(w.delete.IsShown(w.delete))
+        w.delete.GetScript(w.delete, "OnClick")(w.delete)  # first click: asks to confirm
+        self.assertTrue(w.IsShown(w))
+        self.assertEqual(w.delete.label._text, "Recliquer pour supprimer")
+        w.delete.GetScript(w.delete, "OnClick")(w.delete)
+        ev = events.parse_payload(a.strips[-1], "realtime")
+        self.assertEqual((ev["action"], ev["activity"]), ("cancel", self.MINE["id"]))
+        self.assertEqual(a.lua_list(na.Merge(a.ns.Hub.Data().activities)), [])  # hidden at once
+
+    def test_form_window_and_old_companion(self):
+        a = self.addon()
+        na = a.ns.NewActivity
+        a.ns.Hub.Show("events")
+        na.Show()
+        w = na.Window()
+        self.assertEqual([b.label._text for b in a.lua_list(w.types)], ["Donjon", "Farm PO", "BG", "PvP sauvage", "Pexing"])
+        t = a.lua_list(w.types)[0]
+        t.GetScript(t, "OnClick")(t)
+        rows = [r for r in a.lua_list(w.placeRows) if r.IsShown(r)]
+        self.assertEqual([r.place.key for r in rows], ["Mortemines", "Gnomeregan"])
+        rows[1].GetScript(rows[1], "OnClick")(rows[1])
+        day = a.lua_list(w.days)[2]
+        day.GetScript(day, "OnClick")(day)
+        w.hour.SetText(w.hour, "20")
+        w.minLevel.SetText(w.minLevel, "")
+        m = a.lua_list(w.minutes)[1]
+        m.GetScript(m, "OnClick")(m)
+        na.Refresh()
+        self.assertTrue(w.create.IsEnabled(w.create))
+        w.create.GetScript(w.create, "OnClick")(w.create)
+        ev = events.parse_payload(a.strips[-1], "realtime")
+        self.assertEqual((ev["category"], ev["title"], ev["when"]), ("donjon", "Gnomeregan", na.When(2, 20, 15)))
+        self.assertFalse(w.IsShown(w))
+        # an old companion cannot take it to the bot
+        b = self.addon(companion="0.9.0")
+        b.lua.execute("ns_updates_loaded = true")
+        b.ns.Updates = b.lua.eval("{ Newer = function(a, b) return a > b end }")
+        self.assertTrue(b.ns.NewActivity.OldCompanion())
+
+    def test_live_line(self):
+        a = self.addon()
+        a.g.Fire("CHAT_MSG_ADDON", "WALLOFSHAME", "Q|activity|a1b2c3|1763100000|20|donjon|Mortemines", "GUILD",
+                 "Bob-CAMWOWEU5Realm2PvP")
+        lines = [m for m in a.lua_list(a.g.STATE.chat) if "propose une activité" in m]
+        self.assertEqual(len(lines), 1)
+        self.assertIn("Mortemines", lines[0])

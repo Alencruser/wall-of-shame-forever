@@ -349,6 +349,14 @@ send no `placed`; companions before 0.7.2 ignore it.
   « recipient;note », never to oneself), `ogot` / `onotgot` (the recipient only; request = the gift's id).
   A gift pending for 14 days is received automatically; confirmed gifts are kept (history). Older companions
   drop these actions
+- activities created from the game (companion 0.9.1, addon 0.10.0): `hub.activityForm` = { types (« id;label;manual
+  0|1 »), days, and per type with places (donjon, bg) the list « place;label;min;max » (up to 40: the companion
+  0.9.1 keeps 40 items per list, older ones 12) }; each `hub.activities` entry also has `mine` (this player
+  organizes it). Events `2|N|id|name|realm|guild|level|class|time|battletag|action|activity|category|title|when|minLevel|levelText`
+  (type `activity`): `create` (activity = the addon's id, category = a type, title = a place of the list or free
+  text, required for levelling with levelText, when in seconds within 7 days, minLevel 1 to 60 optional) posts the
+  card in the activities channel set on the site, like /activite; `cancel` (activity = the card's id, its
+  organizer only) deletes it. Anything else is ignored (200) with a reason in the companion's log
 - `hub.activities` (addon 0.8.0): each activity also has `id` (its Discord card), `type`, `size`, `levelMin`,
   `group` (« name;role;level » per member), `free` ({ tank, heal, dps } places left, dungeon only), `joined`
   and `myRole` (this player). Sign-ups come as `activity` events:

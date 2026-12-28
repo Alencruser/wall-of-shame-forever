@@ -107,6 +107,19 @@ class PayloadTest(unittest.TestCase):
         self.assertEqual(events.parse_payload(base + "ogot|o6a1b2c001||||", "realtime")["action"], "ogot")
         self.assertEqual(events.parse_payload(base + "onotgot|o6a1b2c001||||", "realtime")["action"], "onotgot")
 
+    def test_activity_create_and_cancel(self):
+        # addon 0.10.0: an activity created or deleted from the game (« N »), same type as a sign-up
+        base = "2|N|Chamy Chan-R:N:a6a1b2c001:create:1763030000|Chamy Chan|R|Bagarre|21|SHAMAN|1763030000|Alen#1234|"
+        ev = events.parse_payload(base + "create|a6a1b2c001|donjon|Mortemines|1763040000|18|", "realtime")
+        self.assertEqual((ev["type"], ev["action"], ev["category"], ev["title"], ev["when"], ev["minLevel"], ev["levelText"]),
+                         ("activity", "create", "donjon", "Mortemines", 1763040000, 18, ""))
+        self.assertIsNone(events.parse_payload(base + "create|a6a1b2c001|farm||1763040000||", "realtime")["minLevel"])
+        self.assertIsNone(events.parse_payload(base + "create|a6a1b2c001|raid|X|1763040000||", "realtime"))
+        self.assertIsNone(events.parse_payload(base + "create|a6a1b2c001|farm|||", "realtime"))  # no time
+        ev = events.parse_payload(base + "cancel|1312345678901234567|||||", "realtime")
+        self.assertEqual((ev["action"], ev["activity"]), ("cancel", "1312345678901234567"))
+        self.assertIsNone(events.parse_payload(base + "cancel|abc|||||", "realtime"))
+
     def test_outbox_sends_requests_and_activities(self):
         # companion 0.8.0 crashed here (KeyError 'zone'): both fell into the death branch
         req = "2|R|Chamy Chan-R:R:1763030000:new|Chamy Chan|R|Bagarre|21|SHAMAN|1763030000|Alen#1234|new|6a1b2c3d123|1468|5||"
@@ -204,7 +217,7 @@ class RequestTest(unittest.TestCase):
         """The tabs of the addon's « Bagarre club » window (0.7.9): passed as they come, within limits."""
         raw = {"orders": [], "hub": {
             "titles": {"bank": "Banquier", "bad key!": "x"},
-            "next": [{"name": "Fidèle", "share": 0.7}] * 30,
+            "next": [{"name": "Fidèle", "share": 0.7}] * 50,
             "bank": {"goal": "a" * 500, "milestones": [{"percent": 25, "reached": True}]},
             "deep": {"a": {"b": {"c": {"d": "too deep"}}}},
         }}
