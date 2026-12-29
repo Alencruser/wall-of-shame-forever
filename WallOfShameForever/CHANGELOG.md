@@ -1,5 +1,11 @@
 # Wall of Shame Forever
 
+## v0.10.1 (2026-12-29)
+
+- Guildmates on the round minimap too: a dot in their class colour, at the edge (faded) when farther than the
+  minimap shows, turning with it when « Rotate minimap » is on; name, level, zone and distance on hover.
+- Positions sent every 3 seconds while moving (15 before), so the dots follow almost live.
+
 ## v0.10.0 (2026-12-28)
 
 - Direct gifts: « Gifts » view of the Requests tab. Drop an item, choose a guildmate from the guild roster
