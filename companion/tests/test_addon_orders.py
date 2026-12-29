@@ -1219,3 +1219,37 @@ class NewActivityTest(unittest.TestCase):
         lines = [m for m in a.lua_list(a.g.STATE.chat) if "propose une activité" in m]
         self.assertEqual(len(lines), 1)
         self.assertIn("Mortemines", lines[0])
+
+
+class MinimapTest(unittest.TestCase):
+    """v0.10.1: guildmates on the round minimap: offset from the player in pixels, at the edge when far,
+    turning with the minimap when « Rotate minimap » is on."""
+
+    def offset(self, *args):
+        a = Addon()
+        load = a.lua.eval("function(src, ns) assert(loadstring(src, 'GuildMap.lua'))('WallOfShameForever', ns) end")
+        with open(os.path.join(ADDON, "GuildMap.lua"), encoding="utf-8") as f:
+            load(f.read(), a.ns)
+        return a.ns.MinimapOffset(*args)
+
+    def test_north_east_and_edge(self):
+        # 70 px radius showing 140 yards: 1 px for 2 yards. 40 yards east, 20 south → (20, -10)
+        x, y, far = self.offset(40, 20, 0, False, 70, 140)
+        self.assertAlmostEqual(x, 20)
+        self.assertAlmostEqual(y, -10)
+        self.assertFalse(far)
+        # 1000 yards north: at the edge (radius minus half a pin), straight up
+        x, y, far = self.offset(0, -1000, 0, False, 70, 140)
+        self.assertAlmostEqual(x, 0)
+        self.assertAlmostEqual(y, 64)
+        self.assertTrue(far)
+
+    def test_rotating_minimap(self):
+        import math
+        # facing west (90° counter-clockwise from north): a guildmate 40 yards west is straight ahead (up)
+        x, y, _ = self.offset(-40, 0, math.pi / 2, True, 70, 140)
+        self.assertAlmostEqual(x, 0, places=6)
+        self.assertAlmostEqual(y, 20, places=6)
+        # without rotation the same guildmate is on the left
+        x, y, _ = self.offset(-40, 0, math.pi / 2, False, 70, 140)
+        self.assertAlmostEqual((x, y), (-20, 0))
